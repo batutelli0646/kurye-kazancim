@@ -121,13 +121,20 @@ const isOff = d => mod('off') && !S.entries.some(e => e.date === d && e.type ===
 const workH = d => Math.max(0, (+dayInfo(d).hours || 0) - (mod('break') ? (dayInfo(d).brk || 0) / 60 : 0));
 const amort = () => mod('motor') && S.set.motorLife > 0 ? Math.max(0, S.set.motorPrice - S.set.motorResale) / S.set.motorLife : 0;
 const odo = () => Math.max(S.odo || 0, ...S.fuel.map(f => f.odo || 0));
+const fuelSorted = () => S.fuel.map((f, i) => [f, i]).sort((a, b) => a[0].date.localeCompare(b[0].date) || a[1] - b[1]).map(x => x[0]);
+/* Tüketim: iki km'li kayıt arasındaki mesafe ve o aralıkta alınan litre (km'siz kayıtlar da sayılır). Depo hep dolu doldurulmalı. */
 function fuelStats() {
-  const f = S.fuel.filter(x => x.odo > 0).sort((a, b) => a.odo - b.odo);
-  let L = 0, km = 0, cost = 0;
-  for (let i = 1; i < f.length; i++) { const d = f[i].odo - f[i - 1].odo; if (d > 0) { L += f[i].liters; km += d; cost += f[i].total; } }
-  return {cons: km ? L / km * 100 : 0, perKm: km ? cost / km : 0, km};
+  let prev = null, ls = 0, cs = 0, L = 0, km = 0, cost = 0, n = 0; const per = {};
+  for (const f of fuelSorted()) {
+    if (prev) { ls += f.liters; cs += f.total; }
+    if (f.odo > 0 && (!prev || f.odo > prev.odo)) {
+      if (prev) { const d = f.odo - prev.odo; L += ls; km += d; cost += cs; n++; per[f.id] = ls / d * 100; }
+      prev = f; ls = 0; cs = 0;
+    }
+  }
+  return {cons: km ? L / km * 100 : 0, perKm: km ? cost / km : 0, km, n, per};
 }
-const lastPrice = () => { const f = S.fuel.slice().sort((a, b) => a.date < b.date ? 1 : -1)[0]; return f ? f.total / f.liters : 0; };
+const lastPrice = () => { const f = fuelSorted().pop(); return f ? f.total / f.liters : 0; };
 const consVal = () => S.set.cons || fuelStats().cons || 0;
 const priceVal = () => S.set.fuelPrice || lastPrice() || 0;
 function alerts() {

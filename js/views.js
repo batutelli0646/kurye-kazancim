@@ -226,7 +226,7 @@ const PRESETS = [
 ];
 function vTools() {
   const o = odo(), fs = fuelStats();
-  const fl = S.fuel.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, 8);
+  const fl = fuelSorted().reverse().slice(0, 8), fm = S.fuel.filter(f => f.date.startsWith(today().slice(0, 7))), fmo = {l: fm.reduce((a, f) => a + f.liters, 0), t: fm.reduce((a, f) => a + f.total, 0)};
   return `<h1>🧰 Araç ve Hesaplar</h1>
   ${mod('multi') ? vehCard() : ''}
   ${mod('cari') ? cariCard() : ''}
@@ -238,8 +238,10 @@ function vTools() {
     <div style="margin-top:10px"><label>Tahmini süre (dk) — isteğe bağlı</label><input id="c-min" type="number" inputmode="numeric" placeholder="25"></div>
     <div id="cres"></div></div>` : ''}
   ${mod('fuel') ? `<h2>⛽ Yakıt günlüğü <button data-act="fuelnew">＋ Yakıt ekle</button></h2><div class="card">
-    <div class="kv" style="margin:0 0 6px"><div><b>${fs.cons ? nf1.format(fs.cons) : '—'}</b><small>L / 100 km</small></div><div><b>${fs.perKm ? '₺' + nf2.format(fs.perKm) : '—'}</b><small>₺ / km yakıt</small></div><div><b>${lastPrice() ? '₺' + nf2.format(lastPrice()) : '—'}</b><small>Son litre fiyatı</small></div></div>
-    ${fl.length ? fl.map(f => `<div class="row" style="cursor:default"><div class="ico">⛽</div><div class="rt"><b>${nf1.format(f.liters)} L · ${m0(f.total)}</b><small>${fdate(f.date, {day: 'numeric', month: 'short'})}${f.odo ? ' · ' + nf0.format(f.odo) + ' km' : ''} · ₺${nf2.format(f.total / f.liters)}/L</small></div><button class="btn g s" data-act="fdel" data-id="${esc(f.id)}">Sil</button></div>`).join('') : '<div class="empty">Henüz yakıt kaydı yok.<br><span class="sm">Tüketim için depoyu doldurup her seferinde km sayacını yaz.</span></div>'}</div>` : ''}
+    <div class="kv" style="margin:0 0 6px"><div><b>${fs.cons ? nf1.format(fs.cons) : '—'}</b><small>Tüketim (L / 100 km)</small></div><div><b>${fs.perKm ? '₺' + nf2.format(fs.perKm) : '—'}</b><small>Km başı yakıt</small></div><div><b>${lastPrice() ? '₺' + nf2.format(lastPrice()) : '—'}</b><small>Son litre fiyatı</small></div></div>
+    ${fmo.l ? `<div class="sm" style="margin:0 0 8px">Bu ay: <b>${nf1.format(fmo.l)} L</b> · <b>${m0(fmo.t)}</b></div>` : ''}
+    ${fs.n ? '' : `<div class="hint" style="margin:0 0 8px">Tüketimi hesaplamak için depoyu hep ağzına kadar doldur ve km sayacını yaz. En az 2 kayıtta km olmalı (şu an ${S.fuel.filter(x => x.odo > 0).length}).</div>`}
+    ${fl.length ? fl.map(f => `<div class="row" style="cursor:default"><div class="ico">⛽</div><div class="rt"><b>${nf1.format(f.liters)} L · ${m0(f.total)}</b><small>${fdate(f.date, {day: 'numeric', month: 'short'})} · ₺${nf2.format(f.total / f.liters)}/L${f.odo ? ' · ' + nf0.format(f.odo) + ' km' : ''}${fs.per[f.id] ? ' · ' + nf1.format(fs.per[f.id]) + ' L/100 km' : ''}</small></div><button class="btn g s" data-act="fdel" data-id="${esc(f.id)}">Sil</button></div>`).join('') : '<div class="empty">Henüz yakıt kaydı yok.</div>'}</div>` : ''}
   ${mod('maint') ? `<h2>🔧 Bakım hatırlatıcı <button data-act="maintnew">＋ Özel ekle</button></h2><div class="card">
     ${S.maint.length ? S.maint.map(m => {
       let st, p;

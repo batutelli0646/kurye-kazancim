@@ -46,9 +46,11 @@ function openForm(title, fields, onSave) {
 }
 function fuelForm() {
   openForm('⛽ Yakıt ekle', [{id: 'date', l: 'Tarih', t: 'date', v: today()}, {id: 'liters', l: 'Litre', t: 'number', p: 'örn. 6,5'}, {id: 'total', l: 'Toplam tutar (₺)', t: 'number', p: 'örn. 290'},
-    {id: 'odo', l: 'Km sayacı (isteğe bağlı, tüketim için gerekli)', t: 'number', v: odo() || '', p: 'örn. 24500'}], g => {
+    {id: 'odo', l: 'Km sayacı (tüketim hesabı için)', t: 'number', p: odo() ? 'Son: ' + nf0.format(odo()) + ' km' : 'örn. 24500'}], g => {
     const liters = num(g('liters')), total = num(g('total'));
     if (!(liters > 0 && total > 0)) return 'Litre ve tutarı gir';
+    const od = num(g('odo')), dt = g('date') || today(), before = Math.max(0, ...S.fuel.filter(x => x.date <= dt).map(x => x.odo || 0));
+    if (od > 0 && od <= before) return 'Km sayacı önceki yakıttan (' + nf0.format(before) + ') büyük olmalı. Bilmiyorsan boş bırak.';
     const f = {id: uid(), date: g('date') || today(), liters, total, odo: num(g('odo'))};
     S.fuel.push(f); if (f.odo > (S.odo || 0)) S.odo = f.odo;
     S.entries.push({id: uid(), ref: f.id, date: f.date, time: nowTime(), type: 'expense', cat: 'Yakıt', amount: total, note: nf1.format(liters) + ' L' + (mod('multi') && S.vehicles.length > 1 ? ' · ' + vname() : '')});
