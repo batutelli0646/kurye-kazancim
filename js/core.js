@@ -121,17 +121,20 @@ const workH = d => Math.max(0, (+dayInfo(d).hours || 0) - (mod('break') ? (dayIn
 const amort = () => mod('motor') && S.set.motorLife > 0 ? Math.max(0, S.set.motorPrice - S.set.motorResale) / S.set.motorLife : 0;
 const odo = () => Math.max(S.odo || 0, ...S.fuel.map(f => f.odo || 0));
 const fuelSorted = () => S.fuel.map((f, i) => [f, i]).sort((a, b) => a[0].date.localeCompare(b[0].date) || a[1] - b[1]).map(x => x[0]);
-/* Tüketim: iki km'li kayıt arasındaki mesafe ve o aralıkta alınan litre (km'siz kayıtlar da sayılır). Depo hep dolu doldurulmalı. */
+/* Tüketim: iki km'li kayıt arasındaki mesafe ve o aralıkta alınan litre (km'siz kayıtlar da sayılır).
+   Kısa mesafeler güvenilmez: aralık en az MINKM olmadan hesaplanmaz, litreler birikir. Depo hep dolu doldurulmalı. */
+const MINKM = 100;
 function fuelStats() {
-  let prev = null, ls = 0, cs = 0, L = 0, km = 0, cost = 0, n = 0; const per = {};
+  let prev = null, ls = 0, cs = 0, L = 0, km = 0, cost = 0, n = 0, lo = 0, hi = 0; const per = {};
   for (const f of fuelSorted()) {
+    if (f.odo > 0) { lo = lo ? Math.min(lo, f.odo) : f.odo; hi = Math.max(hi, f.odo); }
     if (prev) { ls += f.liters; cs += f.total; }
-    if (f.odo > 0 && (!prev || f.odo > prev.odo)) {
+    if (f.odo > 0 && (!prev || f.odo - prev.odo >= MINKM)) {
       if (prev) { const d = f.odo - prev.odo; L += ls; km += d; cost += cs; n++; per[f.id] = ls / d * 100; }
       prev = f; ls = 0; cs = 0;
     }
   }
-  return {cons: km ? L / km * 100 : 0, perKm: km ? cost / km : 0, km, n, per};
+  return {cons: km ? L / km * 100 : 0, perKm: km ? cost / km : 0, km, n, per, span: hi - lo, withKm: S.fuel.filter(x => x.odo > 0).length};
 }
 const lastPrice = () => { const f = fuelSorted().pop(); return f ? f.total / f.liters : 0; };
 const consVal = () => S.set.cons || fuelStats().cons || 0;
