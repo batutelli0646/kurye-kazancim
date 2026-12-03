@@ -3,7 +3,7 @@
  "short_name": "Kurye",
  "start_url": "./index.html",
  "scope": "./",
- "id": "./index.html",
+ "id": "/kurye-kazancim/",
  "display": "standalone",
  "orientation": "portrait",
  "background_color": "#F26A1B",
