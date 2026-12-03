@@ -38,7 +38,6 @@ const MODS = [
   ['maint','🔧 Bakım hatırlatıcı','Km veya tarihe göre uyarı'],
   ['calc','🧮 Sipariş hesaplayıcı','Bu paket kârlı mı?'],
   ['goalm','🎯 Aylık hedef','Ay boyunca ilerleme çubuğu'],
-  ['time','🕒 Saat analizi','Hangi saatler verimli'],
   ['insight','💡 Akıllı yorumlar','Raporda otomatik çıkarımlar'],
   ['payday','📆 Hakediş takvimi','Platform ödeme günleri, beklenen para'],
   ['forecast','🔮 Ay sonu tahmini','Gidişata göre tahmin, günlük gereken'],

@@ -185,7 +185,7 @@ function vReport() {
   ${mod('weekly') ? weeklyCard() : ''}
   ${mod('records') ? recCard() : ''}
   <h2>Haftanın günleri <span class="sm">son 90 gün ort. net</span></h2><div class="card">${chart(wdAvg, WD, true)}</div>
-  ${mod('time') ? `<h2>Saat dağılımı <span class="sm">son 90 gün gelir</span></h2><div class="card">${hrTotal ? chart(hr.slice(6), hr.slice(6).map((_, i) => (i + 6) % 3 === 0 ? i + 6 : ''), false) : '<div class="empty">Kayıtlar saatle tutulduğunda burada görünür.</div>'}</div>` : ''}
+  ${calBlock()}
   ${mod('plat') && plL.length ? `<h2>Platformlar</h2><div class="card">${bars(plL.map(([k, v]) => [esc(k), v.s, m0(v.s) + (v.o ? ' · ' + v.o + ' paket' : '')]))}</div>` : ''}
   <h2>Gider dağılımı</h2><div class="card">${exL.length ? bars(exL.map(([c, v]) => [(ICON[c] || '') + ' ' + esc(c), v, m0(v) + ' · %' + Math.round(v / t.exp * 100)]), 'e') : '<div class="empty">Bu dönemde gider yok.</div>'}</div>
   ${mod('taxprep') ? taxCard() : ''}
@@ -287,4 +287,21 @@ function goalsBlock() {
 function mcompBlock(t) {
   const sv = ui.month; ui.month = today().slice(0, 7); const [y, m] = ui.month.split('-').map(Number);
   const h = mcompCard(y, m, sum(inRange(ui.month + '-01', ui.month + '-31'))); ui.month = sv; return h;
+}
+
+/* Raporlar: aylık takvim, her günün cirosu (gelir) ve kazancı (net) */
+const kf = v => { const a = Math.abs(v), s = a >= 10000 ? Math.round(a / 1000) + 'K' : a >= 1000 ? (a / 1000).toFixed(1).replace('.', ',') + 'K' : String(Math.round(a)); return (v < 0 ? '−' : '') + s; };
+function calBlock() {
+  const ym = ui.cal || today().slice(0, 7), [y, m] = ym.split('-').map(Number), dim = new Date(y, m, 0).getDate(), lead = wdi(ym + '-01');
+  const L = inRange(ym + '-01', ym + '-' + pad(dim)), tot = sum(L), td = today();
+  const title = new Date(y, m - 1, 1).toLocaleDateString('tr-TR', {month: 'long', year: 'numeric'});
+  let cells = '<i></i>'.repeat(lead);
+  for (let k = 1; k <= dim; k++) {
+    const d = ym + '-' + pad(k), l = L.filter(e => e.date === d), s = sum(l), has = l.length > 0;
+    cells += `<button class="cd${has ? '' : ' z'}${d === td ? ' t' : ''}" data-act="goday" data-v="${d}"${d > td ? ' disabled' : ''}><i>${k}</i>${has ? `<b>${kf(s.inc)}</b><span class="${s.net < 0 ? 'exp' : 'inc'}">${kf(s.net)}</span>` : ''}</button>`;
+  }
+  return `<h2>🗓️ Takvim</h2><div class="card">
+    <div class="daynav" style="margin:0 0 10px"><button class="ar" data-act="calm" data-v="-1">‹</button><div class="t"><b>${title}</b><small>Ciro ${m0(tot.inc)} · Kazanç ${m0(tot.net)}</small></div><button class="ar" data-act="calm" data-v="1" ${ym >= td.slice(0, 7) ? 'disabled style="opacity:.3"' : ''}>›</button></div>
+    <div class="cal">${WD.map(w => `<small>${w}</small>`).join('')}${cells}</div>
+    <div class="sm" style="margin-top:10px">Her günde üstteki rakam <b>ciro</b> (gelir), alttaki <b>kazanç</b> (gelir − gider). Güne dokununca o günün kayıtları açılır.</div></div>`;
 }

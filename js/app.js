@@ -22,6 +22,7 @@ document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act, v = t.dataset.v, id = t.dataset.id;
   const A = {
+    calm: () => { const [y, m] = (ui.cal || today().slice(0, 7)).split('-').map(Number), d = new Date(y, m - 1 + +v, 1), k = d.getFullYear() + '-' + pad(d.getMonth() + 1); if (k <= today().slice(0, 7)) { ui.cal = k; render(); } },
     more: () => { ui.more = v; ui.wipe = false; scrollTo(0, 0); render(); },
     payall: () => { S.entries.forEach(e => { if (e.type === 'income' && e.paid === false && (e.platform || '') === v) e.paid = true; }); save(); render(); toast('Hepsi tahsil edildi ✓'); },
     depnew: () => depForm(v),
