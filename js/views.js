@@ -68,7 +68,7 @@ function vToday() {
   <div class="card">${mod('shift') && isToday ? `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"><div><div class="sm">Mesai sayacı</div><b class="num" id="shclock" style="font-size:24px">${S.shift ? clock() : '—'}</b></div><button class="btn ${S.shift ? 'e' : 'i'}" style="padding:12px 18px;font-size:14px" data-act="shift">${S.shift ? '⏹ Bitir' : '▶ Başlat'}</button></div>` : ''}${mod('break') && isToday && S.shift ? `<div style="display:flex;justify-content:space-between;align-items:center;margin:-4px 0 14px"><span class="sm">☕ Mola: ${di.brk || 0} dk <b id="bkclock">${S.brk ? '· şu an ' + Math.floor((Date.now() - S.brk) / 6e4) + ' dk' : ''}</b></span><button class="btn g s" data-act="brk">${S.brk ? 'Molayı bitir' : 'Mola ver'}</button></div>` : ''}<div class="shift">
     <div><label>Çalışılan saat</label><input type="number" inputmode="decimal" step="0.25" placeholder="örn. 9" value="${di.hours || ''}" data-bind="hours"></div>
     <div><label>Yapılan km</label><input type="number" inputmode="decimal" placeholder="örn. 120" value="${di.km || ''}" data-bind="km"></div></div>
-    ${mod('tags') ? `<label style="margin-top:14px">Günün durumu</label><div class="chips">${Object.entries(TAGS).map(([k, [i, l]]) => `<button data-act="tag" data-v="${k}" class="${(di.tags || []).includes(k) ? 'on' : ''}">${i} ${l}</button>`).join('')}</div>` : ''}${mod('off') ? `<button class="btn g" style="width:100%;margin-top:14px" data-act="off">${di.off ? '✓ İzin günü — kaldır' : '🏖️ Bu günü izin günü yap'}</button>` : ''}</div>
+    ${mod('off') ? `<button class="btn g" style="width:100%;margin-top:14px" data-act="off">${di.off ? '✓ İzin günü — kaldır' : '🏖️ Bu günü izin günü yap'}</button>` : ''}</div>
   <h2>Kayıtlar (${list.length})</h2>
   <div class="card" style="padding:6px 14px">${list.length ? list.slice().sort((a, b) => (b.time || '').localeCompare(a.time || '') || b.id.localeCompare(a.id)).map(e => entryRow(e)).join('') :
     '<div class="empty"><div class="e1">🛵</div>Bu gün için kayıt yok.<br>Yukarıdan gelir veya gider ekle.</div>'}</div>`;
@@ -85,9 +85,9 @@ function histList() {
     const by = {}; list.forEach(e => (by[e.date] = by[e.date] || []).push(e));
     const days = Object.keys(by).sort().reverse();
     return days.length ? days.map(d => {
-      const s = sum(by[d]), tags = mod('tags') ? (dayInfo(d).tags || []).map(k => TAGS[k][0]).join('') : '';
+      const s = sum(by[d]);
       return `<div class="dayrow" data-act="goday" data-v="${d}"><div class="d"><b>${d.slice(8)}</b><small>${fdate(d, {weekday: 'short'})}</small></div>
-        <div class="rt"><b>${money(s.net)} ${tags}</b><small>Gelir ${m0(s.inc)} · Gider ${m0(s.exp)}${s.orders ? ' · ' + s.orders + ' paket' : ''}</small></div><span style="color:var(--mut)">›</span></div>`;
+        <div class="rt"><b>${money(s.net)}</b><small>Gelir ${m0(s.inc)} · Gider ${m0(s.exp)}${s.orders ? ' · ' + s.orders + ' paket' : ''}</small></div><span style="color:var(--mut)">›</span></div>`;
     }).join('') : '<div class="empty"><div class="e1">📭</div>Bu ay kayıt yok.</div>';
   }
   list.sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || ''));
@@ -149,11 +149,6 @@ function vReport() {
   /* etiket etkisi */
   const dayKeys = Object.keys(dn).filter(d => dn[d].inc > 0);
   const avg = a => a.length ? a.reduce((x, d) => x + dn[d].net, 0) / a.length : 0;
-  const tagRows = Object.entries(TAGS).map(([k, [i, l]]) => {
-    const w = dayKeys.filter(d => (dayInfo(d).tags || []).includes(k)); if (!w.length) return null;
-    const o = dayKeys.filter(d => !(dayInfo(d).tags || []).includes(k));
-    return [`${i} ${l}`, avg(w), `${m0(avg(w))}/gün (${w.length} gün) · diğer ${m0(avg(o))}`];
-  }).filter(Boolean);
 
   /* akıllı yorumlar */
   const ins = [];
@@ -188,7 +183,7 @@ function vReport() {
   ${mod('plat') && plL.length ? `<h2>Platformlar</h2><div class="card">${bars(plL.map(([k, v]) => [esc(k), v.s, m0(v.s) + (v.o ? ' · ' + v.o + ' paket' : '')]))}</div>` : ''}
   <h2>Gider dağılımı</h2><div class="card">${exL.length ? bars(exL.map(([c, v]) => [(ICON[c] || '') + ' ' + esc(c), v, m0(v) + ' · %' + Math.round(v / t.exp * 100)]), 'e') : '<div class="empty">Bu dönemde gider yok.</div>'}</div>
   ${mod('taxprep') ? taxCard() : ''}
-  ${mod('tags') && tagRows.length ? `<h2>Hava ve gün etkisi</h2><div class="card">${bars(tagRows.map(r => [r[0], Math.max(r[1], 0), r[2]]), 'w')}</div>` : ''}`;
+`;
 }
 
 /* ---------- ARAÇ ---------- */

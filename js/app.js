@@ -33,7 +33,6 @@ document.addEventListener('click', ev => {
     calday: () => { if (mod('daily')) dailySheet(v); else { ui.date = v; ui.tab = 'today'; scrollTo(0, 0); render(); } },
     goday: () => { closeSheet(); ui.date = v; ui.tab = 'today'; scrollTo(0, 0); render(); },
     filt: () => { ui.f = v; render(); },
-    tag: () => { const d = S.days[ui.date] = S.days[ui.date] || {}, tg = d.tags = d.tags || []; const i = tg.indexOf(v); if (i >= 0) tg.splice(i, 1); else tg.push(v); save(); render(); },
     pay: () => { const e = S.entries.find(x => x.id === id); if (e) { e.paid = true; save(); render(); toast('Tahsil edildi ✓'); } },
     new: () => openSheet(v),
     edit: () => { const e = S.entries.find(x => x.id === id); if (e) openSheet(e.type, e); },

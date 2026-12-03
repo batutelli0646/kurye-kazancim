@@ -31,7 +31,6 @@ const MODS = [
   ['plat','🏢 Platform','Her gelirde hangi platformdan olduğunu seç'],
   ['kdv','🧾 KDV','Gelirdeki KDV payını ayır, pakette göster'],
   ['paid','⏳ Ödeme takibi','Henüz hesaba geçmeyen hakedişler'],
-  ['tags','🌧️ Gün etiketleri','Yağmur, bayram vb. etkisini ölç'],
   ['tax','🧾 Vergi / SGK payı','Gelirden ayrılacak yüzde'],
   ['fixed','🏠 Sabit giderler','Aylık kira, telefon, motor taksiti'],
   ['fuel','⛽ Yakıt günlüğü','Litre, tüketim, ₺/km'],
