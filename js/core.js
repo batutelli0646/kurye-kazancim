@@ -64,7 +64,17 @@ const MODS = [
 const KEY = 'kurye-v1';
 const DEF = () => ({entries: [], days: {}, goal: 2000, at: 0, odo: 0, fuel: [], maint: [], fixed: [], fines: [], shift: null, brk: null, recs: [], vehicles: [], vid: '', cfirms: [], ctx: [], cinit: false,
   set: {monthGoal: 0, tax: 0, kdv: 20, plat: 'Trendyol Go, Yemeksepeti, Getir, Migros Hemen, Banabi', cons: 0, fuelPrice: 0, kmCost: 0.6, hourly: 150, theme: 'auto', weekGoal: 0, weekOff: '', pin: '', payday: {}, motorPrice: 0, motorResale: 0, motorLife: 0, mods: {}}});
-function merge(o) { const d = DEF(); o = o || {}; return {...d, ...o, set: {...d.set, ...(o.set || {}), mods: {...((o.set || {}).mods || {})}}}; }
+function merge(o) {
+  const d = DEF(); o = o || {};
+  const r = {...d, ...o, set: {...d.set, ...(o.set || {}), mods: {...((o.set || {}).mods || {})}}};
+  if (!r.fuelv2) { /* eski sürümde "km" kutusuna günlük km yazılıyordu: yeni alana taşı */
+    const fx = a => (a || []).reduce((m, f) => { if (f.odo > 0 && !(f.km > 0)) f.km = f.odo; const x = Math.max(m, f.odo || 0); f.odo = 0; return x; }, 0);
+    const mx = fx(r.fuel); (r.vehicles || []).forEach(v => { if (v.id !== r.vid) fx(v.fuel); });
+    if (mx > 0 && r.odo === mx) r.odo = 0;
+    r.fuelv2 = true;
+  }
+  return r;
+}
 let S = DEF();
 let ui = {tab: 'today', more: 'tools', date: today(), month: today().slice(0, 7), days: 7, sheet: null, form: null, wipe: false, backup: '', q: '', f: 'all'};
 try { const r = localStorage.getItem(KEY); if (r) S = merge(JSON.parse(r)); } catch (e) {}
@@ -119,22 +129,13 @@ const fixedTotal = () => S.fixed.reduce((a, x) => a + x.amount, 0);
 const isOff = d => mod('off') && !S.entries.some(e => e.date === d && e.type === 'income') && (!!dayInfo(d).off || (String(S.set.weekOff ?? '') !== '' && wdi(d) === +S.set.weekOff));
 const workH = d => Math.max(0, (+dayInfo(d).hours || 0) - (mod('break') ? (dayInfo(d).brk || 0) / 60 : 0));
 const amort = () => mod('motor') && S.set.motorLife > 0 ? Math.max(0, S.set.motorPrice - S.set.motorResale) / S.set.motorLife : 0;
-const odo = () => Math.max(S.odo || 0, ...S.fuel.map(f => f.odo || 0));
+const odo = () => S.odo || 0;
 const fuelSorted = () => S.fuel.map((f, i) => [f, i]).sort((a, b) => a[0].date.localeCompare(b[0].date) || a[1] - b[1]).map(x => x[0]);
-/* Tüketim: iki km'li kayıt arasındaki mesafe ve o aralıkta alınan litre (km'siz kayıtlar da sayılır).
-   Kısa mesafeler güvenilmez: aralık en az MINKM olmadan hesaplanmaz, litreler birikir. Depo hep dolu doldurulmalı. */
-const MINKM = 100;
+/* Yakıt günlüğü: her kayıtta litre, tutar ve o dolum için yapılan km. Tüketim = toplam litre / toplam km. */
 function fuelStats() {
-  let prev = null, ls = 0, cs = 0, L = 0, km = 0, cost = 0, n = 0, lo = 0, hi = 0; const per = {};
-  for (const f of fuelSorted()) {
-    if (f.odo > 0) { lo = lo ? Math.min(lo, f.odo) : f.odo; hi = Math.max(hi, f.odo); }
-    if (prev) { ls += f.liters; cs += f.total; }
-    if (f.odo > 0 && (!prev || f.odo - prev.odo >= MINKM)) {
-      if (prev) { const d = f.odo - prev.odo; L += ls; km += d; cost += cs; n++; per[f.id] = ls / d * 100; }
-      prev = f; ls = 0; cs = 0;
-    }
-  }
-  return {cons: km ? L / km * 100 : 0, perKm: km ? cost / km : 0, km, n, per, span: hi - lo, withKm: S.fuel.filter(x => x.odo > 0).length};
+  let L = 0, km = 0, cost = 0, n = 0; const per = {};
+  S.fuel.forEach(f => { if (f.km > 0) { L += f.liters; km += f.km; cost += f.total; n++; per[f.id] = f.liters / f.km * 100; } });
+  return {cons: km ? L / km * 100 : 0, perKm: km ? cost / km : 0, km, n, per};
 }
 const lastPrice = () => { const f = fuelSorted().pop(); return f ? f.total / f.liters : 0; };
 const consVal = () => S.set.cons || fuelStats().cons || 0;
