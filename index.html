@@ -30,5 +30,10 @@
 <script src="js/dues.js"></script>
 <script src="js/app.js"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
+<script>
+/* Otomatik güncelleme: uygulama öne gelince yeni sürüm var mı bakar, varsa yeniler */
+(function(){var cur=null;function chk(){fetch('sw.js',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/kurye-v\d+/);if(!m)return;if(cur&&cur!==m[0]){location.reload()}cur=m[0]}).catch(function(){})}
+chk();document.addEventListener('visibilitychange',function(){if(!document.hidden)chk()});setInterval(chk,120000)})();
+</script>
 </body>
 </html>
