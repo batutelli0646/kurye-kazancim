@@ -142,10 +142,9 @@ function dailySheet(d) {
     ${L.length ? '' : '<div class="empty">Bu gün için kayıt yok.</div>'}
     ${pl.length ? `<h2>Platformlar</h2><div class="card">${bars(pl.map(([p, v]) => [esc(p), v, m0(v)]))}</div>` : ''}
     ${ex.length ? `<h2>Giderler</h2><div class="card">${bars(ex.map(([c, v]) => [(ICON[c] || '') + ' ' + esc(c), v, m0(v)]), 'e')}</div>` : ''}
-    ${zn.length ? `<h2>Çıkış bölgeleri</h2><div class="card">${bars(zn.slice(0, 4).map(([z, v]) => ['📍 ' + esc(z), v, m0(v)]))}</div>` : ''}
     ${hr.some(v => v) ? `<h2>Saat dağılımı</h2><div class="card">${chart(hr.slice(6), hr.slice(6).map((_, i) => (i + 6) % 3 === 0 ? i + 6 : ''), false)}</div>` : ''}
     ${times.length ? `<p class="hint">İlk kayıt ${times[0]} · son kayıt ${times[times.length - 1]}${big ? ' · en büyük gelir ' + m0(big.amount) : ''}</p>` : ''}
-    <div class="actions"><button class="btn g" data-act="dcopy" data-v="${d}">📋 Kopyala</button><button class="btn p" data-act="close">Kapat</button></div></div>`;
+    <div class="actions"><button class="btn g" data-act="dcopy" data-v="${d}">📋 Kopyala</button><button class="btn g" data-act="goday" data-v="${d}">✏️ Kayıtlar</button><button class="btn p" data-act="close">Kapat</button></div></div>`;
 }
 function weekBar(d) {
   const ws = addDays(d, -wdi(d)), n = sum(inRange(ws, addDays(ws, 6))).net, g = S.set.weekGoal, p = Math.max(0, Math.min(100, n / g * 100));

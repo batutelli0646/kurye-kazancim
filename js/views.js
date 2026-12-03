@@ -297,10 +297,10 @@ function calBlock() {
   let cells = '<i></i>'.repeat(lead);
   for (let k = 1; k <= dim; k++) {
     const d = ym + '-' + pad(k), l = L.filter(e => e.date === d), s = sum(l), has = l.length > 0;
-    cells += `<button class="cd${has ? '' : ' z'}${d === td ? ' t' : ''}" data-act="goday" data-v="${d}"${d > td ? ' disabled' : ''}><i>${k}</i>${has ? `<b>${kf(s.inc)}</b><span class="${s.net < 0 ? 'exp' : 'inc'}">${kf(s.net)}</span>` : ''}</button>`;
+    cells += `<button class="cd${has ? '' : ' z'}${d === td ? ' t' : ''}" data-act="calday" data-v="${d}"${d > td ? ' disabled' : ''}><i>${k}</i>${has ? `<b>${kf(s.inc)}</b><span class="${s.net < 0 ? 'exp' : 'inc'}">${kf(s.net)}</span>` : ''}</button>`;
   }
   return `<h2>🗓️ Takvim</h2><div class="card">
     <div class="daynav" style="margin:0 0 10px"><button class="ar" data-act="calm" data-v="-1">‹</button><div class="t"><b>${title}</b><small>Ciro ${m0(tot.inc)} · Kazanç ${m0(tot.net)}</small></div><button class="ar" data-act="calm" data-v="1" ${ym >= td.slice(0, 7) ? 'disabled style="opacity:.3"' : ''}>›</button></div>
     <div class="cal">${WD.map(w => `<small>${w}</small>`).join('')}${cells}</div>
-    <div class="sm" style="margin-top:10px">Her günde üstteki rakam <b>ciro</b> (gelir), alttaki <b>kazanç</b> (gelir − gider). Güne dokununca o günün kayıtları açılır.</div></div>`;
+    <div class="sm" style="margin-top:10px">Her günde üstteki rakam <b>ciro</b> (gelir), alttaki <b>kazanç</b> (gelir − gider). Güne dokununca o günün raporu açılır.</div></div>`;
 }
