@@ -67,7 +67,7 @@ const DEF = () => ({entries: [], days: {}, goal: 2000, at: 0, odo: 0, fuel: [], 
   set: {monthGoal: 0, tax: 0, kdv: 20, plat: 'Trendyol Go, Yemeksepeti, Getir, Migros Hemen, Banabi', cons: 0, fuelPrice: 0, kmCost: 0.6, hourly: 150, theme: 'auto', weekGoal: 0, weekOff: '', pin: '', payday: {}, motorPrice: 0, motorResale: 0, motorLife: 0, mods: {}}});
 function merge(o) { const d = DEF(); o = o || {}; return {...d, ...o, set: {...d.set, ...(o.set || {}), mods: {...((o.set || {}).mods || {})}}}; }
 let S = DEF();
-let ui = {tab: 'today', date: today(), month: today().slice(0, 7), days: 7, sheet: null, form: null, wipe: false, backup: '', q: '', f: 'all'};
+let ui = {tab: 'today', more: 'tools', date: today(), month: today().slice(0, 7), days: 7, sheet: null, form: null, wipe: false, backup: '', q: '', f: 'all'};
 try { const r = localStorage.getItem(KEY); if (r) S = merge(JSON.parse(r)); } catch (e) {}
 const mod = k => S.set.mods[k] !== false;
 const kdvOf = L => !mod('kdv') || !(S.set.kdv > 0) ? 0 : L.filter(e => e.type === 'income' && e.kdv).reduce((a, e) => a + e.amount * S.set.kdv / (100 + S.set.kdv), 0);

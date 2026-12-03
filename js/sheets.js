@@ -82,8 +82,8 @@ function fixedForm() {
 const clock = () => { const m = Math.max(0, Math.floor((Date.now() - S.shift) / 6e4)); return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
 function paydayCard() {
   const rows = Object.entries(S.set.payday || {}).filter(([, w]) => w !== '').map(([p, w]) => { let d = today(); while (wdi(d) !== +w) d = addDays(d, 1);
-    return [d, p, S.entries.filter(e => e.type === 'income' && e.paid === false && (e.platform || '') === p).reduce((a, e) => a + e.amount, 0)]; }).sort();
-  return `<h2>📆 Hakediş takvimi</h2><div class="card" style="padding:6px 14px">${rows.length ? rows.map(([d, p, a]) => `<div class="row" style="cursor:default"><div class="ico">📆</div><div class="rt"><b>${esc(p)}</b><small>${fdate(d, {weekday: 'long', day: 'numeric', month: 'long'})}</small></div><div class="amt ${a ? 'inc' : ''}">${a ? '+' + m0(a) : '—'}</div></div>`).join('') : '<div class="empty">Ayarlar › Hakediş günleri’nden platformların ödeme gününü seç.</div>'}</div>`;
+    return [d, p]; }).sort();
+  return `<h2>📆 Hakediş takvimi</h2><div class="card" style="padding:6px 14px">${rows.length ? rows.map(([d, p]) => `<div class="row" style="cursor:default"><div class="ico">📆</div><div class="rt"><b>${esc(p)}</b><small>${fdate(d, {weekday: 'long', day: 'numeric', month: 'long'})}</small></div><div class="amt">${Math.round((parse(d) - parse(today())) / 864e5) || 'bugün'}${Math.round((parse(d) - parse(today())) / 864e5) ? ' gün' : ''}</div></div>`).join('') : '<div class="empty">Ayarlar › Hakediş günleri’nden platformların ödeme gününü seç.</div>'}</div>`;
 }
 function records() {
   const dn = {}; S.entries.forEach(e => dn[e.date] = (dn[e.date] || 0) + (e.type === 'income' ? e.amount : -e.amount));
@@ -178,7 +178,7 @@ function mcompCard(y, m, t) {
 function reconcCard() {
   const rows = S.recs.slice().sort((a, b) => b.to.localeCompare(a.to)).map(r => {
     const mine = S.entries.filter(e => e.type === 'income' && e.platform === r.platform && e.date >= r.from && e.date <= r.to).reduce((a, e) => a + e.amount, 0), df = r.amount - mine, ok = Math.abs(df) < 1;
-    return `<div class="row" style="cursor:default"><div class="rt"><b>${esc(r.platform)}</b><small style="white-space:normal">${fdate(r.from, {day: 'numeric', month: 'short'})} – ${fdate(r.to, {day: 'numeric', month: 'short'})} · kaydın ${m0(mine)} · yatan ${m0(r.amount)}</small></div><div class="amt ${ok ? 'inc' : df < 0 ? 'exp' : ''}">${ok ? '✓' : (df > 0 ? '+' : '') + m0(df)}</div><button class="btn g s" data-act="recdel" data-id="${esc(r.id)}">Sil</button></div>`; });
+    return `<div class="row" style="cursor:default"><div class="rt"><b>${esc(r.platform || 'Platform belirtilmemiş')}</b><small style="white-space:normal">${fdate(r.from, {day: 'numeric', month: 'short'})} – ${fdate(r.to, {day: 'numeric', month: 'short'})} · kaydın ${m0(mine)} · yatan ${m0(r.amount)}</small></div><div class="amt ${ok ? 'inc' : df < 0 ? 'exp' : ''}">${ok ? '✓' : (df > 0 ? '+' : '') + m0(df)}</div><button class="btn g s" data-act="recdel" data-id="${esc(r.id)}">Sil</button></div>`; });
   return `<h2>🧾 Hakediş karşılaştırma <button data-act="recnew">＋ Ekle</button></h2><div class="card" style="padding:6px 14px">${rows.length ? rows.join('') : '<div class="empty">Platformun yatırdığı tutarı girersen kendi kaydınla farkı gösteririm. Eksik yatan para hemen belli olur.</div>'}</div>`;
 }
 function recForm() {

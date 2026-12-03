@@ -15,13 +15,16 @@ function showBackup(text, label) {
   try { navigator.clipboard.writeText(text).then(() => toast(label + ' kopyalandı')).catch(() => toast('Metni seçip kopyala')); } catch (e) { toast('Metni seçip kopyala'); }
 }
 
-const DEL = ['del', 'fdel', 'mdel', 'xdel', 'finedel', 'recdel', 'vdel', 'ctxdel', 'cfdel'];
+const DEL = ['pay', 'payall', 'del', 'fdel', 'mdel', 'xdel', 'finedel', 'recdel', 'vdel', 'ctxdel', 'cfdel'];
 let ut;
-function undoBar(before) { ui.undo = before; $('#undobar').classList.add('show'); clearTimeout(ut); ut = setTimeout(() => { $('#undobar').classList.remove('show'); ui.undo = null; }, 7000); }
+function undoBar(before, msg) { $('#undobar span').textContent = msg || 'Silindi'; ui.undo = before; $('#undobar').classList.add('show'); clearTimeout(ut); ut = setTimeout(() => { $('#undobar').classList.remove('show'); ui.undo = null; }, 7000); }
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act, v = t.dataset.v, id = t.dataset.id;
   const A = {
+    more: () => { ui.more = v; ui.wipe = false; scrollTo(0, 0); render(); },
+    payall: () => { S.entries.forEach(e => { if (e.type === 'income' && e.paid === false && (e.platform || '') === v) e.paid = true; }); save(); render(); toast('Hepsi tahsil edildi ✓'); },
+    depnew: () => depForm(v),
     tab: () => { ui.tab = v; ui.wipe = false; scrollTo(0, 0); render(); },
     day: () => { const d = addDays(ui.date, +v); if (d <= today()) { ui.date = d; render(); } },
     month: () => { const [y, m] = ui.month.split('-').map(Number); const d = new Date(y, m - 1 + +v, 1); ui.month = d.getFullYear() + '-' + pad(d.getMonth() + 1); render(); },
@@ -37,7 +40,7 @@ document.addEventListener('click', ev => {
     del: () => { S.entries = S.entries.filter(x => x.id !== ui.sheet.id); done('Silindi'); },
     stype: () => { ui.sheet.type = v; $('.sheet').dataset.type = v; t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); },
     cat: () => { ui.sheet[t.parentNode.dataset.k] = v; t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); },
-    fsave: () => { const r = ui.form.onSave(k => { const el = $('#ff-' + k); return el ? el.value.trim() : ''; }); if (r === true) done('Kaydedildi'); else toast(r); },
+    fsave: () => { const r = ui.form.onSave(k => { const el = $('#ff-' + k); return el ? el.value.trim() : ''; }); if (r === true) { const m = ui.fmsg; ui.fmsg = null; done(m || 'Kaydedildi'); } else toast(r); },
     fuelnew: fuelForm, maintnew: () => maintForm(), fixednew: fixedForm, finenew: fineForm, recnew: recForm,
     cfnew: () => openForm('🏢 Yeni firma', [{id: 'name', l: 'Firma adı', p: 'örn. Banabi Kurye'}], g => { if (!g('name')) return 'Bir ad yaz'; S.cfirms.push({id: uid(), name: g('name')}); return true; }),
     cborc: () => cariForm(S.cfirms.find(f => f.id === id), 'borc'),
@@ -80,7 +83,7 @@ Paket: ${a.t.orders}
     import: () => { try { const o = JSON.parse($('#bk').value); if (!Array.isArray(o.entries)) throw 0; S = merge(o); ui.backup = ''; save(); render(); toast(S.entries.length + ' kayıt yüklendi'); } catch (e) { toast('Yedek metni geçersiz'); } },
     wipe: () => { if (!ui.wipe) { ui.wipe = true; render(); } else { const keep = {goal: S.goal, set: S.set}; S = merge(keep); ui.wipe = false; save(); render(); toast('Tüm veriler silindi'); } }
   };
-  if (A[a]) { const before = DEL.includes(a) && mod('undo') ? JSON.stringify(S) : null; A[a](); if (before && JSON.stringify(S) !== before) undoBar(before); }
+  if (A[a]) { const before = DEL.includes(a) && mod('undo') ? JSON.stringify(S) : null; A[a](); if (before && JSON.stringify(S) !== before) undoBar(before, a === 'pay' || a === 'payall' ? 'Tahsil edildi' : 'Silindi'); }
 });
 
 document.addEventListener('change', ev => {

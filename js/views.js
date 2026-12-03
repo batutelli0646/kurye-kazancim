@@ -32,12 +32,18 @@ function chart(vals, labels, showVals) {
    5. EKRANLAR
    ========================================================= */
 function toolsOn() { return mod('fuel') || mod('maint') || mod('calc') || mod('fines') || mod('fixed') || mod('multi') || mod('cari'); }
+const duesOn = () => mod('paid') || mod('payday') || mod('reconc') || mod('cari');
 function render() {
-  if (ui.tab === 'tools' && !toolsOn()) ui.tab = 'today';
-  const nav = [['today','🏍️','Bugün'],['history','🗓️','Geçmiş'],['report','📊','Rapor'], ...(toolsOn() ? [['tools','🧰','Araç']] : []), ['settings','⚙️','Ayarlar']];
+  if (ui.tab === 'dues' && !duesOn()) ui.tab = 'today';
+  const nav = [['today','🏍️','Bugün'],['history','🗓️','Kayıtlar'],['report','📊','Raporlar'], ...(duesOn() ? [['dues','💰','Hakediş']] : []), ['more','⚙️','Daha fazla']];
   $('#nav').innerHTML = nav.map(([k, i, l]) => `<button data-act="tab" data-v="${k}" class="${ui.tab === k ? 'on' : ''}"><span>${i}</span>${l}</button>`).join('');
-  $('#app').innerHTML = ({today: vToday, history: vHistory, report: vReport, tools: vTools, settings: vSettings})[ui.tab]();
-  if (ui.tab === 'tools' && mod('calc')) calc();
+  $('#app').innerHTML = ({today: vToday, history: vHistory, report: vReport, dues: vDues, more: vMore})[ui.tab]();
+  if (ui.tab === 'more' && ui.more === 'tools' && mod('calc')) calc();
+}
+function vMore() {
+  if (!toolsOn()) ui.more = 'settings';
+  const sub = toolsOn() ? `<div class="seg" style="margin-bottom:12px"><button data-act="more" data-v="tools" class="${ui.more === 'tools' ? 'on' : ''}">🧰 Araçlar</button><button data-act="more" data-v="settings" class="${ui.more === 'settings' ? 'on' : ''}">⚙️ Ayarlar</button></div>` : '';
+  return sub + (ui.more === 'tools' ? vTools() : vSettings());
 }
 
 /* ---------- BUGÜN ---------- */
@@ -46,18 +52,6 @@ function vToday() {
   const pct = S.goal > 0 ? Math.max(0, Math.min(100, t.net / S.goal * 100)) : 0;
   const label = isToday ? 'Bugün' : d === addDays(today(), -1) ? 'Dün' : fdate(d, {weekday: 'long'});
   const al = isToday ? alerts() : [];
-  const fxd = mod('fixed') ? fixedTotal() / 30 : 0, real = t.net - fxd;
-  const taxAmt = mod('tax') && S.set.tax > 0 ? Math.max(0, real) * S.set.tax / 100 : 0;
-  const notes = [];
-  if (fxd > 0) notes.push(['Sabit gider payı (aylık/30)', '−' + m0(fxd).replace('−', '')], ['Gerçek net', money(real)]);
-  const kdvD = kdvOf(list);
-  if (kdvD > 0) notes.push(['🧾 İçindeki KDV (%' + S.set.kdv + ')', m0(kdvD)], ['KDV hariç gelir', m0(t.inc - kdvD)]);
-  if (taxAmt > 0) notes.push(['Vergi / SGK için ayır (%' + S.set.tax + ')', m0(taxAmt)], ['Cebinde kalan', m0(real - taxAmt)]);
-  if (mod('paid') && t.pend > 0) notes.push(['⏳ Hesaba geçmeyen', m0(t.pend)]);
-  const cashD = mod('cash') ? list.filter(e => e.cash).reduce((a, e) => a + e.amount, 0) : 0;
-  if (cashD > 0) notes.push(['💵 Elden nakit', m0(cashD)]);
-  if (isOff(d)) notes.push(['🏖️ İzin günü', 'seri ve tahmin etkilenmez']);
-  if (mod('cari') && cariTotal() > 0) notes.push(['🏢 Cari alacağın', m0(cariTotal())]);
   return `<h1>🏍️ Kurye Kazancım</h1>
   ${al.length ? `<div class="banner"><b>🔔 Bakım hatırlatması</b>${al.map(a => `<div><span>${esc(a[0])}</span><b class="${a[2] ? 'r' : ''}">${a[1]}</b></div>`).join('')}</div>` : ''}
   <div class="daynav"><button class="ar" data-act="day" data-v="-1">‹</button>
@@ -68,14 +62,7 @@ function vToday() {
     <div class="goaltxt"><span>${S.goal > 0 ? (t.net >= S.goal ? 'Hedef aşıldı 🎉' : 'Hedefe ' + m0(S.goal - t.net) + ' kaldı') : 'Hedef belirlenmedi'}</span><span>Hedef ${m0(S.goal)} · %${Math.round(pct)}</span></div></div>
   <div class="two"><div class="card mini"><small>Gelir</small><div class="num inc">${money(t.inc)}</div></div>
     <div class="card mini"><small>Gider</small><div class="num exp">${money(t.exp)}</div></div></div>
-  ${mod('weekly') && S.set.weekGoal > 0 ? weekBar(d) : ''}
-  ${notes.length ? `<div class="card" style="margin-top:10px;padding:10px 14px">${notes.map(n => `<div class="note"><span>${n[0]}</span><b>${n[1]}</b></div>`).join('')}</div>` : ''}
-  <div class="metrics">
-    <div><b>${t.orders}</b><small>Paket</small></div>
-    <div><b>${rate(t.net, t.orders)}</b><small>Paket başı net</small></div>
-    <div><b>${rate(t.net, workH(d))}</b><small>Saatlik net${mod('break') && di.brk ? ' (molasız)' : ''}</small></div>
-    <div><b>${rate(t.net, di.km)}</b><small>Km başı net</small></div></div>
-  ${mod('daily') ? `<button class="btn g" style="width:100%;margin-top:10px" data-act="daily">📄 Günlük rapor</button>` : ''}
+  ${isOff(d) ? '<div class="card" style="margin-top:10px;padding:10px 14px"><div class="note"><span>🏖️ İzin günü</span><b>seri ve tahmin etkilenmez</b></div></div>' : ''}
   <div class="addrow"><button class="btn i" data-act="new" data-v="income">＋ Gelir</button><button class="btn e" data-act="new" data-v="expense">＋ Gider</button></div>
   <h2>Vardiya</h2>
   <div class="card">${mod('shift') && isToday ? `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"><div><div class="sm">Mesai sayacı</div><b class="num" id="shclock" style="font-size:24px">${S.shift ? clock() : '—'}</b></div><button class="btn ${S.shift ? 'e' : 'i'}" style="padding:12px 18px;font-size:14px" data-act="shift">${S.shift ? '⏹ Bitir' : '▶ Başlat'}</button></div>` : ''}${mod('break') && isToday && S.shift ? `<div style="display:flex;justify-content:space-between;align-items:center;margin:-4px 0 14px"><span class="sm">☕ Mola: ${di.brk || 0} dk <b id="bkclock">${S.brk ? '· şu an ' + Math.floor((Date.now() - S.brk) / 6e4) + ' dk' : ''}</b></span><button class="btn g s" data-act="brk">${S.brk ? 'Molayı bitir' : 'Mola ver'}</button></div>` : ''}<div class="shift">
@@ -108,37 +95,21 @@ function histList() {
   return list.length ? `<div class="note" style="padding:4px 4px 8px"><span>${list.length} kayıt</span><b>Gelir ${m0(s.inc)} · Gider ${m0(s.exp)}</b></div>` + list.map(e => entryRow(e, true)).join('') : '<div class="empty"><div class="e1">🔍</div>Eşleşen kayıt yok.</div>';
 }
 function vHistory() {
-  const [y, m] = ui.month.split('-').map(Number);
-  const t = sum(inRange(ui.month + '-01', ui.month + '-31')), n = new Set(inRange(ui.month + '-01', ui.month + '-31').map(e => e.date)).size;
+  const [y, m] = ui.month.split('-').map(Number), L = inRange(ui.month + '-01', ui.month + '-31'), n = new Set(L.map(e => e.date)).size;
   const title = new Date(y, m - 1, 1).toLocaleDateString('tr-TR', {month: 'long', year: 'numeric'});
-  const mg = S.set.monthGoal, mp = mg > 0 ? Math.max(0, Math.min(100, t.net / mg * 100)) : 0;
-  let fc = ''; if (mod('forecast') && ui.month === today().slice(0, 7)) { const dd = +today().slice(8), dim = new Date(y, m, 0).getDate(), md = k => ui.month + '-' + pad(k); let we = 0, left = 0; for (let k = 1; k <= dd; k++) if (!isOff(md(k))) we++; we = Math.max(1, we); for (let k = dd + 1; k <= dim; k++) if (!isOff(md(k))) left++;
-    fc = `<div class="note" style="margin-top:8px"><span>🔮 Ay sonu tahmini</span><b>${m0(t.net + t.net / we * left)}</b></div>` + (mg > 0 && left > 0 && t.net < mg ? `<div class="note"><span>Hedef için günde</span><b>${m0((mg - t.net) / left)}</b></div>` : ''); }
-  const pend = mod('paid') ? S.entries.filter(e => e.type === 'income' && e.paid === false).sort((a, b) => a.date.localeCompare(b.date)) : [];
-  return `<h1>🗓️ Geçmiş</h1>
-  <div class="daynav"><button class="ar" data-act="month" data-v="-1">‹</button><div class="t"><b>${title}</b><small>${n} gün kayıt</small></div><button class="ar" data-act="month" data-v="1">›</button></div>
-  <div class="card"><span class="sm">Aylık net</span>
-    <div class="sumline"><span class="num ${t.net < 0 ? 'exp' : ''}">${money(t.net)}</span><span class="sm">${t.orders} paket</span></div>
-    ${mod('goalm') && mg > 0 ? `<div class="bar d" style="margin-top:10px"><i style="width:${mp}%"></i></div><div class="sm" style="margin-top:6px;display:flex;justify-content:space-between"><span>Aylık hedef ${m0(mg)}</span><span>%${Math.round(mp)}</span></div>` : ''}
-    ${fc}
-    <div class="two" style="margin-top:12px"><div><span class="sm">Gelir</span><div class="num inc" style="font-size:18px;font-weight:800">${money(t.inc)}</div></div>
-    <div><span class="sm">Gider</span><div class="num exp" style="font-size:18px;font-weight:800">${money(t.exp)}</div></div></div></div>
-  ${mod('mcomp') ? mcompCard(y, m, t) : ''}
-  ${pend.length ? `<h2>⏳ Bekleyen ödemeler · ${m0(pend.reduce((a, e) => a + e.amount, 0))}</h2><div class="card" style="padding:6px 14px">${pend.slice(0, 8).map(e => `<div class="row" style="cursor:default"><div class="rt"><b>${esc(e.platform || e.cat)}</b><small>${fdate(e.date, {day: 'numeric', month: 'short'})}${e.note ? ' · ' + esc(e.note) : ''}</small></div><div class="amt">${money(e.amount)}</div><button class="btn p s" data-act="pay" data-id="${esc(e.id)}">Tahsil</button></div>`).join('')}</div>` : ''}
-  ${mod('payday') ? paydayCard() : ''}
-  ${mod('reconc') ? reconcCard() : ''}
-  <h2>Kayıtlar</h2>
-  <input id="hq" placeholder="🔍 Ara: not, ilçe, platform…" value="${esc(ui.q)}" style="margin-bottom:10px">
+  return `<h1>🗓️ Kayıtlar</h1>
+  <div class="daynav"><button class="ar" data-act="month" data-v="-1">‹</button><div class="t"><b>${title}</b><small>${n} gün · ${L.length} kayıt</small></div><button class="ar" data-act="month" data-v="1">›</button></div>
+  <input id="hq" placeholder="🔍 Ara: not, platform…" value="${esc(ui.q)}" style="margin-bottom:10px">
   <div class="chips" style="margin-bottom:10px">${[['all','Tümü'],['income','Gelir'],['expense','Gider'], ...(mod('paid') ? [['pending','⏳ Bekleyen']] : [])].map(([k, l]) => `<button data-act="filt" data-v="${k}" class="${ui.f === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   <div class="card" style="padding:4px 14px" id="hl">${histList()}</div>`;
 }
 
 /* ---------- RAPOR ---------- */
 function vReport() {
-  const n = ui.days, end = today(), start = addDays(end, -(n - 1)), list = inRange(start, end), t = sum(list);
+  const n = ui.days > 0 ? ui.days : +today().slice(8), end = today(), start = addDays(end, -(n - 1)), list = inRange(start, end), t = sum(list);
   const ds = Array.from({length: n}, (_, i) => addDays(start, i));
   const nets = ds.map(d => sum(list.filter(e => e.date === d)).net);
-  const step = n <= 30 ? 5 : 15;
+  const step = n <= 31 ? 5 : 15;
   const labels = ds.map((d, i) => n <= 7 ? fdate(d, {weekday: 'short'}) : (i % step === 0 || i === n - 1 ? +d.slice(8) : ''));
   const worked = ds.filter(d => list.some(e => e.date === d && e.type === 'income'));
   const hrs = ds.reduce((a, d) => a + workH(d), 0), km = ds.reduce((a, d) => a + (+dayInfo(d).km || 0), 0);
@@ -189,15 +160,14 @@ function vReport() {
   const bi = wdAvg.indexOf(Math.max(...wdAvg)); if (wd[bi].c >= 2) ins.push(['📅', `En kazançlı günün <b>${['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'][bi]}</b> (ortalama ${m0(wdAvg[bi])} net).`]);
   if (bw.s > 0 && hrTotal > 0) ins.push(['🕒', `En verimli saatlerin <b>${pad(bw.h)}:00–${pad(bw.h + 3)}:00</b>; gelirinin %${Math.round(bw.s / hrTotal * 100)}'i bu aralıkta geliyor.`]);
   if (t.inc > 0 && fuel > 0) ins.push(['⛽', `Yakıt, gelirinin <b>%${Math.round(fuel / t.inc * 100)}</b>'ini götürüyor.`]);
-  if (prev.net !== 0 && t.net !== 0) { const ch = (t.net - prev.net) / Math.abs(prev.net) * 100; ins.push([ch >= 0 ? '📈' : '📉', `Önceki ${n} güne göre net kazancın <b>%${Math.abs(Math.round(ch))} ${ch >= 0 ? 'arttı' : 'azaldı'}</b>.`]); }
+  if (prev.net !== 0 && t.net !== 0) { const ch = (t.net - prev.net) / Math.abs(prev.net) * 100; ins.push([ch >= 0 ? '📈' : '📉', `${n === 1 ? 'Düne' : 'Önceki ' + n + ' güne'} göre net kazancın <b>%${Math.abs(Math.round(ch))} ${ch >= 0 ? 'arttı' : 'azaldı'}</b>.`]); }
   if (plL.length > 1 && plL[0][0] !== 'Belirtilmemiş') ins.push(['🏢', `En çok kazandıran platform <b>${esc(plL[0][0])}</b> (%${Math.round(plL[0][1].s / t.inc * 100)}).`]);
-  if (t.pend > 0) ins.push(['⏳', `Henüz hesaba geçmemiş <b>${m0(t.pend)}</b> hakedişin var.`]);
 
-  return `<h1>📊 Rapor</h1>
-  <div class="seg" style="margin-bottom:12px">${[7, 30, 90].map(k => `<button data-act="range" data-v="${k}" class="${n === k ? 'on' : ''}">Son ${k} gün</button>`).join('')}</div>
+  return `<h1>📊 Raporlar</h1>
+  <div class="seg" style="margin-bottom:12px">${[[1, 'Bugün'], [7, '7 gün'], [0, 'Bu ay'], [90, '90 gün']].map(([k, l]) => `<button data-act="range" data-v="${k}" class="${ui.days === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   <div class="card"><span class="sm">Toplam net · günlük kazanç</span>
-    <div class="sumline"><span class="num ${t.net < 0 ? 'exp' : ''}">${money(t.net)}</span><span class="sm">${worked.length} gün çalışıldı</span></div>
-    <div style="margin-top:10px">${chart(nets, labels, n <= 7)}</div>
+    <div class="sumline"><span class="num ${t.net < 0 ? 'exp' : ''}">${money(t.net)}</span><span class="sm">${n === 1 ? fdate(end, {day: 'numeric', month: 'long'}) : worked.length + ' gün çalışıldı'}</span></div>
+    ${n > 1 ? `<div style="margin-top:10px">${chart(nets, labels, n <= 7)}</div>` : ''}
     ${kv.length ? `<div class="kv">${kv.map(k => `<div><b>${k[0]}</b><small>${k[1]}</small></div>`).join('')}</div>` : ''}</div>
   <div class="stats" style="margin-top:10px">
     <div class="card mini"><small>Toplam gelir</small><div class="num inc">${m0(t.inc)}</div></div>
@@ -208,6 +178,9 @@ function vReport() {
     <div class="card mini"><small>Saatlik net</small><div class="num">${rate(t.net, hrs)}</div><small>${hrs ? nf0.format(hrs) + ' saat' : 'Vardiya saati gir'}</small></div>
     <div class="card mini"><small>Km başı net</small><div class="num">${km ? '₺' + nf2.format(t.net / km) : '—'}</div><small>${km ? nf0.format(km) + ' km' : 'Km gir'}</small></div>
     <div class="card mini"><small>Günlük ortalama gider</small><div class="num">${m0(t.exp / n)}</div><small>${t.inc ? 'Gelirin %' + Math.round(t.exp / t.inc * 100) + "'i" : ''}</small></div></div>
+  ${goalsBlock()}
+  ${ui.days === 0 && mod('mcomp') ? mcompBlock(t) : ''}
+  ${mod('daily') ? `<button class="btn g" style="width:100%;margin-top:10px" data-act="daily">📄 Günlük rapor · ${fdate(ui.date, {day: 'numeric', month: 'short'})}</button>` : ''}
   ${mod('insight') && ins.length ? `<h2>💡 Yorumlar</h2><div class="card" style="padding:6px 14px">${ins.map(i => `<div class="ins"><span>${i[0]}</span><span>${i[1]}</span></div>`).join('')}</div>` : ''}
   ${mod('weekly') ? weeklyCard() : ''}
   ${mod('records') ? recCard() : ''}
@@ -229,7 +202,6 @@ function vTools() {
   const fl = fuelSorted().reverse().slice(0, 8), fm = S.fuel.filter(f => f.date.startsWith(today().slice(0, 7))), fmo = {l: fm.reduce((a, f) => a + f.liters, 0), t: fm.reduce((a, f) => a + f.total, 0)};
   return `<h1>🧰 Araç ve Hesaplar</h1>
   ${mod('multi') ? vehCard() : ''}
-  ${mod('cari') ? cariCard() : ''}
   <div class="card"><label>Km sayacı (kilometre saati)</label><input type="number" inputmode="numeric" placeholder="örn. 24500" value="${S.odo || ''}" data-bind="odo">
     <p class="hint">Bakım hatırlatmaları bu değere göre çalışır. Yakıt alırken sayaç yazarsan otomatik güncellenir. Şu an: <b>${o ? nf0.format(o) + ' km' : '—'}</b></p></div>
   ${mod('calc') ? `<h2>🧮 Sipariş hesaplayıcı</h2><div class="card">
@@ -297,3 +269,22 @@ function vSettings() {
   <p class="hint" style="text-align:center;margin-top:18px">${S.entries.length} kayıt · İstanbul kurye defteri</p>`;
 }
 
+
+/* Raporlar: hedefler, ay sonu tahmini, geçen ayla karşılaştırma */
+function goalsBlock() {
+  const td = today(), ms = td.slice(0, 7) + '-01', g = [];
+  if (S.goal > 0) g.push(['Bugün', sum(inRange(td, td)).net, S.goal]);
+  if (mod('goalm') && S.set.monthGoal > 0) g.push(['Bu ay', sum(inRange(ms, td)).net, S.set.monthGoal]);
+  if (!g.length) return '';
+  let fc = '';
+  if (mod('forecast')) {
+    const [y, m] = td.split('-').map(Number), dd = +td.slice(8), dim = new Date(y, m, 0).getDate(), md = k => td.slice(0, 7) + '-' + pad(k), net = sum(inRange(ms, td)).net;
+    let we = 0, left = 0; for (let k = 1; k <= dd; k++) if (!isOff(md(k))) we++; we = Math.max(1, we); for (let k = dd + 1; k <= dim; k++) if (!isOff(md(k))) left++;
+    fc = `<div class="note" style="margin-top:8px"><span>🔮 Ay sonu tahmini</span><b>${m0(net + net / we * left)}</b></div>` + (S.set.monthGoal > 0 && left > 0 && net < S.set.monthGoal ? `<div class="note"><span>Aylık hedef için günde</span><b>${m0((S.set.monthGoal - net) / left)}</b></div>` : '');
+  }
+  return `<h2>🎯 Hedefler</h2><div class="card">${g.map(([l, v, h]) => { const p = Math.max(0, Math.min(100, v / h * 100)); return `<div class="note" style="padding:0 0 6px"><span>${l}</span><b>${m0(v)} / ${m0(h)} · %${Math.round(p)}</b></div><div class="bar d" style="margin-bottom:12px"><i style="width:${p}%"></i></div>`; }).join('')}${fc}</div>`;
+}
+function mcompBlock(t) {
+  const sv = ui.month; ui.month = today().slice(0, 7); const [y, m] = ui.month.split('-').map(Number);
+  const h = mcompCard(y, m, sum(inRange(ui.month + '-01', ui.month + '-31'))); ui.month = sv; return h;
+}
