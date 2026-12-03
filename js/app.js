@@ -15,7 +15,7 @@ function showBackup(text, label) {
   try { navigator.clipboard.writeText(text).then(() => toast(label + ' kopyalandı')).catch(() => toast('Metni seçip kopyala')); } catch (e) { toast('Metni seçip kopyala'); }
 }
 
-const DEL = ['pay', 'payall', 'del', 'fdel', 'mdel', 'xdel', 'finedel', 'recdel', 'vdel', 'ctxdel', 'cfdel'];
+const DEL = ['pay', 'payall', 'del', 'fdel', 'mdel', 'xdel', 'finedel', 'vdel', 'ctxdel', 'cfdel', 'tdel'];
 let ut;
 function undoBar(before, msg) { $('#undobar span').textContent = msg || 'Silindi'; ui.undo = before; $('#undobar').classList.add('show'); clearTimeout(ut); ut = setTimeout(() => { $('#undobar').classList.remove('show'); ui.undo = null; }, 7000); }
 document.addEventListener('click', ev => {
@@ -24,16 +24,17 @@ document.addEventListener('click', ev => {
   const A = {
     calm: () => { const [y, m] = (ui.cal || today().slice(0, 7)).split('-').map(Number), d = new Date(y, m - 1 + +v, 1), k = d.getFullYear() + '-' + pad(d.getMonth() + 1); if (k <= today().slice(0, 7)) { ui.cal = k; render(); } },
     more: () => { ui.more = v; ui.wipe = false; scrollTo(0, 0); render(); },
-    payall: () => { S.entries.forEach(e => { if (e.type === 'income' && e.paid === false && (e.platform || '') === v) e.paid = true; }); save(); render(); toast('Hepsi tahsil edildi ✓'); },
-    depnew: () => depForm(v),
+    payall: () => { let tot = 0, c = 0; S.entries.forEach(e => { if (e.type === 'income' && e.paid === false && (e.platform || '') === v) { e.paid = true; tot += e.amount; c++; } }); addTahs(v, tot, c + ' kayıt'); save(); render(); toast('Hepsi tahsil edildi ✓'); },
+    depnew: () => depForm(v), tahnew: () => depForm(), tdel: () => { S.tahs = S.tahs.filter(t => t.id !== id); save(); render(); },
     tab: () => { ui.tab = v; ui.wipe = false; scrollTo(0, 0); render(); },
     day: () => { const d = addDays(ui.date, +v); if (d <= today()) { ui.date = d; render(); } },
     month: () => { const [y, m] = ui.month.split('-').map(Number); const d = new Date(y, m - 1 + +v, 1); ui.month = d.getFullYear() + '-' + pad(d.getMonth() + 1); render(); },
+    yrm: () => { ui.yr = String(+ui.yr + +v); render(); },
     range: () => { ui.days = +v; render(); },
     calday: () => { if (mod('daily')) dailySheet(v); else { ui.date = v; ui.tab = 'today'; scrollTo(0, 0); render(); } },
     goday: () => { closeSheet(); ui.date = v; ui.tab = 'today'; scrollTo(0, 0); render(); },
     filt: () => { ui.f = v; render(); },
-    pay: () => { const e = S.entries.find(x => x.id === id); if (e) { e.paid = true; save(); render(); toast('Tahsil edildi ✓'); } },
+    pay: () => { const e = S.entries.find(x => x.id === id); if (e) { e.paid = true; addTahs(e.platform || '', e.amount, fdate(e.date, {day: 'numeric', month: 'short'}) + ' kaydı'); save(); render(); toast('Tahsil edildi ✓'); } },
     new: () => openSheet(v),
     edit: () => { const e = S.entries.find(x => x.id === id); if (e) openSheet(e.type, e); },
     close: closeSheet,
@@ -42,7 +43,7 @@ document.addEventListener('click', ev => {
     stype: () => { ui.sheet.type = v; $('.sheet').dataset.type = v; t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); },
     cat: () => { ui.sheet[t.parentNode.dataset.k] = v; t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); },
     fsave: () => { const r = ui.form.onSave(k => { const el = $('#ff-' + k); return el ? el.value.trim() : ''; }); if (r === true) { const m = ui.fmsg; ui.fmsg = null; done(m || 'Kaydedildi'); } else toast(r); },
-    fuelnew: fuelForm, maintnew: () => maintForm(), fixednew: fixedForm, finenew: fineForm, recnew: recForm,
+    fuelnew: () => fuelForm(), fedit: () => { const f = S.fuel.find(x => x.id === id); if (f) fuelForm(f); }, maintnew: () => maintForm(), fixednew: fixedForm, finenew: fineForm,
     cfnew: () => openForm('🏢 Yeni firma', [{id: 'name', l: 'Firma adı', p: 'örn. Banabi Kurye'}], g => { if (!g('name')) return 'Bir ad yaz'; S.cfirms.push({id: uid(), name: g('name')}); return true; }),
     cborc: () => cariForm(S.cfirms.find(f => f.id === id), 'borc'),
     codeme: () => cariForm(S.cfirms.find(f => f.id === id), 'odeme'),
@@ -63,14 +64,11 @@ Gider: ${money(a.t.exp)}
 Paket: ${a.t.orders}
 Çalışılan gün: ${a.days}`;
       try { navigator.clipboard.writeText(x).then(() => toast('Özet kopyalandı')).catch(() => toast('Kopyalanamadı')); } catch (e) { toast('Kopyalanamadı'); } },
-    recdel: () => { S.recs = S.recs.filter(r => r.id !== id); save(); render(); },
-    brk: () => { if (S.brk) { endBreak(); toast('Mola bitti'); } else { S.brk = Date.now(); toast('Mola başladı ☕'); } save(); render(); },
     finepay: () => { const f = S.fines.find(x => x.id === id); if (f) { f.paid = true; S.entries.push({id: uid(), date: today(), time: nowTime(), type: 'expense', cat: 'Park / Ceza', amount: f.amount, note: f.type + (f.desc ? ' · ' + f.desc : '')}); save(); render(); toast('Ödendi, gidere eklendi'); } },
     finedel: () => { S.fines = S.fines.filter(x => x.id !== id); save(); render(); },
     theme: () => { S.set.theme = v; applyTheme(); save(); render(); },
     pinset: () => { const p = $('#newpin').value; if (!/^\d{4}$/.test(p)) return toast('4 haneli bir sayı gir'); S.set.pin = hashPin(p); save(); render(); toast('PIN ayarlandı'); },
     pinoff: () => { S.set.pin = ''; save(); render(); toast('PIN kaldırıldı'); },
-    shift: () => { if (!S.shift) { S.shift = Date.now(); toast('Mesai başladı'); } else { if (S.brk) endBreak(); const h = Math.round((Date.now() - S.shift) / 36e5 * 4) / 4, k = iso(new Date(S.shift)), d = S.days[k] = S.days[k] || {}; d.hours = (d.hours || 0) + h; S.shift = null; toast('+' + h + ' saat eklendi'); } save(); render(); },
     mpreset: () => { const p = PRESETS[+v]; maintForm(p[0], p[1], p[2]); },
     fdel: () => { S.fuel = S.fuel.filter(f => f.id !== id); S.entries = S.entries.filter(e => e.ref !== id); save(); render(); toast('Yakıt kaydı silindi'); },
     mdel: () => { S.maint = S.maint.filter(m => m.id !== id); save(); render(); },
@@ -89,6 +87,7 @@ Paket: ${a.t.orders}
 
 document.addEventListener('change', ev => {
   if (ev.target.dataset.pd) { S.set.payday[ev.target.dataset.pd] = ev.target.value; save(); render(); return; }
+  if (ev.target.dataset.ui) { ui[ev.target.dataset.ui] = ev.target.value; render(); return; }
   const b = ev.target.dataset.bind; if (!b) return;
   const raw = ev.target.value, n = num(raw);
   if (b === 'hours' || b === 'km') { const d = S.days[ui.date] = S.days[ui.date] || {}; if (n > 0) d[b] = n; else delete d[b]; }
@@ -96,6 +95,7 @@ document.addEventListener('change', ev => {
   else if (b === 'odo') S.odo = n;
   else if (b === 'plat') S.set.plat = raw;
   else if (b === 'weekOff') S.set.weekOff = raw;
+  else if (b.startsWith('bud:')) { if (n > 0) S.budget[b.slice(4)] = n; else delete S.budget[b.slice(4)]; }
   else S.set[b] = n;
   save(); render();
 });
@@ -110,4 +110,3 @@ render();
 lock();
 dbSync();
 document.addEventListener('visibilitychange', () => { if (document.hidden) lock(); });
-setInterval(() => { const el = $('#shclock'); if (el && S.shift) el.textContent = clock(); const b = $('#bkclock'); if (b && S.brk) b.textContent = '· şu an ' + Math.floor((Date.now() - S.brk) / 6e4) + ' dk'; }, 20000);

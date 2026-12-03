@@ -44,14 +44,23 @@ function openForm(title, fields, onSave) {
       `<input id="ff-${f.id}" type="${f.t || 'text'}" ${f.t === 'number' ? 'inputmode="decimal"' : ''} placeholder="${esc(f.p || '')}" value="${esc(f.v ?? '')}">`}</div>`).join('')}
     <div class="actions"><button class="btn p" data-act="fsave">Kaydet</button></div></div>`;
 }
-function fuelForm() {
-  openForm('⛽ Yakıt ekle', [{id: 'date', l: 'Tarih', t: 'date', v: today()}, {id: 'liters', l: 'Litre', t: 'number', p: 'örn. 14,8'}, {id: 'total', l: 'Toplam tutar (₺)', t: 'number', p: 'örn. 1080'},
-    {id: 'km', l: 'Yapılan km (bu yakıt için, günlük km)', t: 'number', p: 'örn. 180'}], g => {
+const fuelNote = f => nf1.format(f.liters) + ' L' + (f.km ? ' · ' + nf0.format(f.km) + ' km' : '') + (mod('multi') && S.vehicles.length > 1 ? ' · ' + vname() : '');
+function fuelForm(old) {
+  openForm(old ? '⛽ Yakıt kaydını düzenle' : '⛽ Yakıt ekle', [{id: 'date', l: 'Tarih', t: 'date', v: old ? old.date : today()}, {id: 'liters', l: 'Litre', t: 'number', p: 'örn. 14,8', v: old ? old.liters : ''}, {id: 'total', l: 'Toplam tutar (₺)', t: 'number', p: 'örn. 1080', v: old ? old.total : ''},
+    {id: 'km', l: 'Yapılan km (bu yakıt için, günlük km)', t: 'number', p: 'örn. 180', v: old && old.km ? old.km : ''}], g => {
     const liters = num(g('liters')), total = num(g('total')), km = num(g('km'));
     if (!(liters > 0 && total > 0)) return 'Litre ve tutarı gir';
-    const f = {id: uid(), date: g('date') || today(), liters, total, km: km > 0 ? km : 0};
+    const date = g('date') || today();
+    if (old) {
+      Object.assign(old, {date, liters, total, km: km > 0 ? km : 0});
+      const e = S.entries.find(x => x.ref === old.id);
+      if (e) Object.assign(e, {date, amount: total, note: fuelNote(old)});
+      else S.entries.push({id: uid(), ref: old.id, date, time: nowTime(), type: 'expense', cat: 'Yakıt', amount: total, note: fuelNote(old)});
+      ui.fmsg = 'Yakıt kaydı güncellendi'; return true;
+    }
+    const f = {id: uid(), date, liters, total, km: km > 0 ? km : 0};
     S.fuel.push(f);
-    S.entries.push({id: uid(), ref: f.id, date: f.date, time: nowTime(), type: 'expense', cat: 'Yakıt', amount: total, note: nf1.format(liters) + ' L' + (f.km ? ' · ' + nf0.format(f.km) + ' km' : '') + (mod('multi') && S.vehicles.length > 1 ? ' · ' + vname() : '')});
+    S.entries.push({id: uid(), ref: f.id, date, time: nowTime(), type: 'expense', cat: 'Yakıt', amount: total, note: fuelNote(f)});
     return true;
   });
 }
@@ -77,32 +86,10 @@ function fixedForm() {
 /* =========================================================
    6b. EK MODÜLLER
    ========================================================= */
-const clock = () => { const m = Math.max(0, Math.floor((Date.now() - S.shift) / 6e4)); return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
 function paydayCard() {
   const rows = Object.entries(S.set.payday || {}).filter(([, w]) => w !== '').map(([p, w]) => { let d = today(); while (wdi(d) !== +w) d = addDays(d, 1);
     return [d, p]; }).sort();
   return `<h2>📆 Hakediş takvimi</h2><div class="card" style="padding:6px 14px">${rows.length ? rows.map(([d, p]) => `<div class="row" style="cursor:default"><div class="ico">📆</div><div class="rt"><b>${esc(p)}</b><small>${fdate(d, {weekday: 'long', day: 'numeric', month: 'long'})}</small></div><div class="amt">${Math.round((parse(d) - parse(today())) / 864e5) || 'bugün'}${Math.round((parse(d) - parse(today())) / 864e5) ? ' gün' : ''}</div></div>`).join('') : '<div class="empty">Ayarlar › Hakediş günleri’nden platformların ödeme gününü seç.</div>'}</div>`;
-}
-function records() {
-  const dn = {}; S.entries.forEach(e => dn[e.date] = (dn[e.date] || 0) + (e.type === 'income' ? e.amount : -e.amount));
-  const ks = Object.keys(dn).sort(); if (!ks.length) return null;
-  const bestD = ks.reduce((a, d) => dn[d] > dn[a] ? d : a); let bestW = 0, lng = 0, run = 0, cur = 0;
-  ks.forEach(d => { let w = 0; for (let i = 0; i < 7; i++) w += dn[addDays(d, -i)] || 0; bestW = Math.max(bestW, w); });
-  if (S.goal > 0) {
-    for (let d = ks[0]; d <= today(); d = addDays(d, 1)) { if (isOff(d)) continue; if ((dn[d] || 0) >= S.goal) lng = Math.max(lng, ++run); else run = 0; }
-    let d = today(); if (!isOff(d) && (dn[d] || 0) < S.goal) d = addDays(d, -1); while (d >= ks[0] && (isOff(d) || (dn[d] || 0) >= S.goal)) { if (!isOff(d)) cur++; d = addDays(d, -1); }
-  }
-  return {bestD, bd: dn[bestD], bestW, cur, lng, days: ks.length, total: ks.reduce((a, d) => a + dn[d], 0)};
-}
-function recCard() {
-  const r = records(); if (!r) return '';
-  const k = (b, l) => `<div><b>${b}</b><small>${l}</small></div>`;
-  return `<h2>🏆 Rekorlar</h2><div class="card"><div class="kv" style="margin:0">${k(m0(r.bd), 'En iyi gün · ' + fdate(r.bestD, {day: 'numeric', month: 'short'}))}${k(m0(r.bestW), 'En iyi 7 gün')}${k(r.cur + ' 🔥', 'Hedef serisi (gün)')}${k(r.lng, 'En uzun seri')}${k(r.days, 'Kayıtlı gün')}${k(m0(r.total), 'Toplam net')}</div></div>`;
-}
-function taxCard() {
-  const out = [], t = new Date(); let y = t.getFullYear(), q = Math.floor(t.getMonth() / 3);
-  for (let i = 0; i < 4; i++) { const s2 = sum(inRange(y + '-' + pad(q * 3 + 1) + '-01', y + '-' + pad(q * 3 + 3) + '-31')); out.push([`${y} · ${q + 1}. çeyrek`, Math.max(s2.net, 0), `Net ${m0(s2.net)}`, `Gelir ${m0(s2.inc)} · Gider ${m0(s2.exp)}`]); if (--q < 0) { q = 3; y--; } }
-  return `<h2>📑 Çeyreklik özet <span class="sm">vergi hazırlığı</span></h2><div class="card">${bars(out)}<p class="hint">Muhasebeci için Ayarlar › CSV ile tüm kayıtları dışa aktarabilirsin.</p></div>`;
 }
 const vname = () => (S.vehicles.find(v => v.id === S.vid) || {}).name || '';
 function stash() { const c = S.vehicles.find(v => v.id === S.vid); if (c) Object.assign(c, {odo: S.odo, price: S.set.motorPrice, resale: S.set.motorResale, life: S.set.motorLife, fuel: S.fuel, maint: S.maint}); }
@@ -115,7 +102,7 @@ function vehCard() {
   if (!S.vehicles.length) { S.vehicles = [{id: 'v0', name: 'Motor'}]; S.vid = 'v0'; }
   return `<div class="card" style="margin-bottom:10px"><label>Aktif araç</label><div class="chips">${S.vehicles.map(v => `<button data-act="veh" data-v="${esc(v.id)}" class="${v.id === S.vid ? 'on' : ''}">${esc(v.name)}</button>`).join('')}<button data-act="vehnew">＋ Araç</button></div>
     ${S.vehicles.length > 1 ? '<button class="btn g s" style="margin-top:10px" data-act="vdel">Aktif aracı sil</button>' : ''}
-    <p class="hint">Km sayacı, yakıt, bakım ve amortisman seçili araca göre tutulur. Gelir ve giderler tek hesapta toplanır; raporlar seçili aracın amortismanını kullanır.</p></div>`;
+    <p class="hint">Km sayacı, yakıt ve bakım seçili araca göre tutulur. Gelir ve giderler tek hesapta toplanır.</p></div>`;
 }
 function dailyData(d) {
   const L = S.entries.filter(e => e.date === d), grp = (f, k) => { const o = {}; L.filter(f).forEach(e => o[k(e)] = (o[k(e)] || 0) + e.amount); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
@@ -137,7 +124,7 @@ function dailySheet(d) {
     <div class="sm">📄 Günlük rapor</div><h1 style="margin:2px 0 6px;text-transform:capitalize">${fdate(d, {day: 'numeric', month: 'long', weekday: 'long'})}</h1>
     <div class="sumline"><span class="num ${t.net < 0 ? 'exp' : ''}">${money(t.net)}</span><span class="sm">net kazanç</span></div>
     <div class="kv">${k(m0(t.inc), 'Gelir')}${k(m0(t.exp), 'Gider')}${k(t.orders, 'Paket')}</div>
-    <div class="kv">${k(wh ? nf1.format(wh) + ' sa' : '—', 'Çalışma' + (mod('break') && di.brk ? ' (molasız)' : ''))}${k(rate(t.net, wh), 'Saatlik net')}${k(di.km ? '₺' + nf2.format(t.net / di.km) : '—', 'Km başı net')}</div>
+    <div class="kv">${k(wh ? nf1.format(wh) + ' sa' : '—', 'Çalışma')}${k(rate(t.net, wh), 'Saatlik net')}${k(di.km ? '₺' + nf2.format(t.net / di.km) : '—', 'Km başı net')}</div>
     <h2>Karşılaştırma</h2><div class="card" style="padding:6px 14px">${cmp('Bir önceki gün', addDays(d, -1))}${cmp('Geçen hafta aynı gün', addDays(d, -7))}</div>
     ${L.length ? '' : '<div class="empty">Bu gün için kayıt yok.</div>'}
     ${pl.length ? `<h2>Platformlar</h2><div class="card">${bars(pl.map(([p, v]) => [esc(p), v, m0(v)]))}</div>` : ''}
@@ -163,7 +150,6 @@ function weeklyCard() {
     <div class="kv">${k(m0(a.t.inc), 'Gelir')}${k(m0(a.t.exp), 'Gider')}${k(a.days, 'Çalışılan gün')}</div>
     <div class="kv">${k(a.t.orders, 'Paket')}${k(a.best ? m0(a.bn) : '—', 'En iyi gün' + (a.best ? ' · ' + fdate(a.best, {weekday: 'short'}) : ''))}${k(ch === null ? '—' : (ch >= 0 ? '▲' : '▼') + ' %' + Math.abs(ch), 'Geçen haftaya göre')}</div></div>`;
 }
-function endBreak() { const k = iso(new Date(S.brk)), d = S.days[k] = S.days[k] || {}; d.brk = (d.brk || 0) + Math.round((Date.now() - S.brk) / 6e4); S.brk = null; }
 function mcompCard(y, m, t) {
   const cm = ui.month === today().slice(0, 7), dd = +today().slice(8), d = new Date(y, m - 2, 1), pm = d.getFullYear() + '-' + pad(d.getMonth() + 1);
   const pl = inRange(pm + '-01', pm + '-' + (cm ? pad(dd) : '31')), cl = inRange(ui.month + '-01', ui.month + '-31'), p = sum(pl);
@@ -171,22 +157,6 @@ function mcompCard(y, m, t) {
   const row = (l, a, b, bad, f) => { const up = a >= b, ch = b ? Math.abs(Math.round((a - b) / Math.abs(b) * 100)) : null;
     return `<div class="note"><span>${l}</span><b>${f(a)} <i class="${up !== !!bad ? 'inc' : 'exp'}" style="font-style:normal;font-size:12px">${ch === null ? '' : ch === 0 ? '=' : (up ? '▲' : '▼') + ' %' + ch}</i> <i class="sm" style="font-style:normal;font-weight:500">(${f(b)})</i></b></div>`; };
   return `<h2>📊 ${d.toLocaleDateString('tr-TR', {month: 'long'})} ayıyla karşılaştırma${cm ? ' <span class="sm">aynı güne kadar</span>' : ''}</h2><div class="card" style="padding:8px 14px">${row('Net', t.net, p.net, 0, m0)}${row('Gelir', t.inc, p.inc, 0, m0)}${row('Gider', t.exp, p.exp, 1, m0)}${row('Paket', t.orders, p.orders, 0, nf0.format)}${row('Çalışılan gün', days(cl), days(pl), 0, nf0.format)}</div>`;
-}
-function reconcCard() {
-  const rows = S.recs.slice().sort((a, b) => b.to.localeCompare(a.to)).map(r => {
-    const mine = S.entries.filter(e => e.type === 'income' && e.platform === r.platform && e.date >= r.from && e.date <= r.to).reduce((a, e) => a + e.amount, 0), df = r.amount - mine, ok = Math.abs(df) < 1;
-    return `<div class="row" style="cursor:default"><div class="rt"><b>${esc(r.platform || 'Platform belirtilmemiş')}</b><small style="white-space:normal">${fdate(r.from, {day: 'numeric', month: 'short'})} – ${fdate(r.to, {day: 'numeric', month: 'short'})} · kaydın ${m0(mine)} · yatan ${m0(r.amount)}</small></div><div class="amt ${ok ? 'inc' : df < 0 ? 'exp' : ''}">${ok ? '✓' : (df > 0 ? '+' : '') + m0(df)}</div><button class="btn g s" data-act="recdel" data-id="${esc(r.id)}">Sil</button></div>`; });
-  return `<h2>🧾 Hakediş karşılaştırma <button data-act="recnew">＋ Ekle</button></h2><div class="card" style="padding:6px 14px">${rows.length ? rows.join('') : '<div class="empty">Platformun yatırdığı tutarı girersen kendi kaydınla farkı gösteririm. Eksik yatan para hemen belli olur.</div>'}</div>`;
-}
-function recForm() {
-  openForm('🧾 Hakediş karşılaştır', [{id: 'platform', l: 'Platform', opts: plats().map(p => [p, p])}, {id: 'from', l: 'Dönem başı', t: 'date', v: addDays(today(), -6)},
-    {id: 'to', l: 'Dönem sonu', t: 'date', v: today()}, {id: 'amount', l: 'Platformun yatırdığı tutar (₺)', t: 'number'}], g => {
-    const a = g('from'), b = g('to'), p = g('platform'), amt = num(g('amount'));
-    if (!p || !a || !b || a > b || !(amt > 0)) return 'Platform, tarihler ve tutarı kontrol et';
-    S.recs.push({id: uid(), platform: p, from: a, to: b, amount: amt});
-    S.entries.forEach(e => { if (e.type === 'income' && e.platform === p && e.date >= a && e.date <= b) e.paid = true; });
-    return true;
-  });
 }
 function fineForm() {
   openForm('🚨 Ceza / kaza kaydı', [{id: 'type', l: 'Tür', opts: [['Trafik cezası', 'Trafik cezası'], ['Kaza / Hasar', 'Kaza / Hasar'], ['Sigorta dosyası', 'Sigorta dosyası']]},

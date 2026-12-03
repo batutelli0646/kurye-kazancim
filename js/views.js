@@ -32,7 +32,7 @@ function chart(vals, labels, showVals) {
    5. EKRANLAR
    ========================================================= */
 function toolsOn() { return mod('fuel') || mod('maint') || mod('calc') || mod('fines') || mod('fixed') || mod('multi') || mod('cari'); }
-const duesOn = () => mod('paid') || mod('payday') || mod('reconc') || mod('cari');
+const duesOn = () => mod('paid') || mod('payday') || mod('cari');
 function render() {
   if (ui.tab === 'dues' && !duesOn()) ui.tab = 'today';
   const nav = [['today','🏍️','Bugün'],['history','🗓️','Kayıtlar'],['report','📊','Raporlar'], ...(duesOn() ? [['dues','💰','Hakediş']] : []), ['more','⚙️','Daha fazla']];
@@ -64,8 +64,8 @@ function vToday() {
     <div class="card mini"><small>Gider</small><div class="num exp">${money(t.exp)}</div></div></div>
   ${isOff(d) ? '<div class="card" style="margin-top:10px;padding:10px 14px"><div class="note"><span>🏖️ İzin günü</span><b>seri ve tahmin etkilenmez</b></div></div>' : ''}
   <div class="addrow"><button class="btn i" data-act="new" data-v="income">＋ Gelir</button><button class="btn e" data-act="new" data-v="expense">＋ Gider</button></div>
-  <h2>Vardiya</h2>
-  <div class="card">${mod('shift') && isToday ? `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"><div><div class="sm">Mesai sayacı</div><b class="num" id="shclock" style="font-size:24px">${S.shift ? clock() : '—'}</b></div><button class="btn ${S.shift ? 'e' : 'i'}" style="padding:12px 18px;font-size:14px" data-act="shift">${S.shift ? '⏹ Bitir' : '▶ Başlat'}</button></div>` : ''}${mod('break') && isToday && S.shift ? `<div style="display:flex;justify-content:space-between;align-items:center;margin:-4px 0 14px"><span class="sm">☕ Mola: ${di.brk || 0} dk <b id="bkclock">${S.brk ? '· şu an ' + Math.floor((Date.now() - S.brk) / 6e4) + ' dk' : ''}</b></span><button class="btn g s" data-act="brk">${S.brk ? 'Molayı bitir' : 'Mola ver'}</button></div>` : ''}<div class="shift">
+  <h2>Günün bilgisi</h2>
+  <div class="card"><div class="shift">
     <div><label>Çalışılan saat</label><input type="number" inputmode="decimal" step="0.25" placeholder="örn. 9" value="${di.hours || ''}" data-bind="hours"></div>
     <div><label>Yapılan km</label><input type="number" inputmode="decimal" placeholder="örn. 120" value="${di.km || ''}" data-bind="km"></div></div>
     ${mod('off') ? `<button class="btn g" style="width:100%;margin-top:14px" data-act="off">${di.off ? '✓ İzin günü — kaldır' : '🏖️ Bu günü izin günü yap'}</button>` : ''}</div>
@@ -106,7 +106,11 @@ function vHistory() {
 
 /* ---------- RAPOR ---------- */
 function vReport() {
-  const n = ui.days > 0 ? ui.days : +today().slice(8), end = today(), start = addDays(end, -(n - 1)), list = inRange(start, end), t = sum(list);
+  let end = today(), start;
+  if (ui.days === -1) { let a = ui.rf || end, b = ui.rt || end; if (a > b) [a, b] = [b, a]; start = a; end = b; if (Math.round((parse(end) - parse(start)) / 864e5) > 365) start = addDays(end, -365); }
+  const n = ui.days === -1 ? Math.round((parse(end) - parse(start)) / 864e5) + 1 : ui.days > 0 ? ui.days : +today().slice(8);
+  if (ui.days !== -1) start = addDays(end, -(n - 1));
+  const list = inRange(start, end), t = sum(list);
   const ds = Array.from({length: n}, (_, i) => addDays(start, i));
   const nets = ds.map(d => sum(list.filter(e => e.date === d)).net);
   const step = n <= 31 ? 5 : 15;
@@ -116,53 +120,27 @@ function vReport() {
   const best = worked.length ? worked.reduce((a, d) => nets[ds.indexOf(d)] > nets[ds.indexOf(a)] ? d : a) : null;
   const ex = {}; list.filter(e => e.type === 'expense').forEach(e => ex[e.cat] = (ex[e.cat] || 0) + e.amount);
   const exL = Object.entries(ex).sort((a, b) => b[1] - a[1]);
-  const fuel = ex['Yakıt'] || 0;
   const fx = mod('fixed') ? fixedTotal() / 30 * n : 0, real = t.net - fx;
   const tax = mod('tax') && S.set.tax > 0 ? Math.max(0, real) * S.set.tax / 100 : 0;
-  const prev = sum(inRange(addDays(start, -n), addDays(start, -1)));
-  const am = amort() * km, cashSum = mod('cash') ? list.filter(e => e.type === 'income' && e.cash).reduce((a, e) => a + e.amount, 0) : 0, kv = [];
+  const cashSum = mod('cash') ? list.filter(e => e.type === 'income' && e.cash).reduce((a, e) => a + e.amount, 0) : 0, kv = [];
   if (fx > 0) kv.push([m0(real), 'Gerçek net (sabit gider düşülmüş)']);
-  if (am > 0) kv.push([m0(am), 'Motor amortismanı (bilgi)']);
   const kdvR = kdvOf(list);
   if (kdvR > 0) kv.push([m0(kdvR), 'İçindeki KDV (%' + S.set.kdv + ')'], [m0(t.inc - kdvR), 'KDV hariç gelir']);
   if (tax > 0) kv.push([m0(tax), 'Vergi / SGK payı'], [m0(real - tax), 'Cebinde kalan']);
   if (cashSum > 0) kv.push([m0(cashSum), 'Elden nakit']);
 
-  /* son 90 günlük analizler */
-  const L90 = inRange(addDays(end, -89), end), dn = {};
-  L90.forEach(e => { const x = dn[e.date] = dn[e.date] || {inc: 0, net: 0}; x.net += e.type === 'income' ? e.amount : -e.amount; if (e.type === 'income') x.inc += e.amount; });
-  const wd = Array.from({length: 7}, () => ({s: 0, c: 0}));
-  Object.entries(dn).forEach(([d, x]) => { if (x.inc > 0) { const i = wdi(d); wd[i].s += x.net; wd[i].c++; } });
-  const wdAvg = wd.map(x => x.c ? Math.round(x.s / x.c) : 0);
-  const hr = Array(24).fill(0); L90.forEach(e => { if (e.type === 'income' && e.time) hr[+e.time.slice(0, 2)] += e.amount; });
-  const hrTotal = hr.reduce((a, b) => a + b, 0);
-  let bw = {s: 0, h: 0}; for (let h = 0; h < 22; h++) { const s = hr[h] + hr[h + 1] + hr[h + 2]; if (s > bw.s) bw = {s, h}; }
-
   /* platform ve bölge */
   const pl = {}; list.filter(e => e.type === 'income').forEach(e => { const k = e.platform || 'Belirtilmemiş'; const x = pl[k] = pl[k] || {s: 0, o: 0}; x.s += e.amount; x.o += e.orders || 0; });
   const plL = Object.entries(pl).sort((a, b) => b[1].s - a[1].s);
-  const zn = {}; list.filter(e => e.type === 'income' && e.from).forEach(e => { const z = zn[e.from] = zn[e.from] || {s: 0, c: 0}; z.s += e.amount; z.c += e.orders || 1; });
-  const znL = Object.entries(zn).sort((a, b) => b[1].s - a[1].s).slice(0, 5);
-  const rt = {}; list.filter(e => e.type === 'income' && e.from && e.to).forEach(e => { const k = e.from + ' → ' + e.to; const x = rt[k] = rt[k] || {s: 0, c: 0}; x.s += e.amount; x.c += e.orders || 1; });
-  const rtL = Object.entries(rt).sort((a, b) => b[1].c - a[1].c).slice(0, 4);
 
-  /* etiket etkisi */
-  const dayKeys = Object.keys(dn).filter(d => dn[d].inc > 0);
-  const avg = a => a.length ? a.reduce((x, d) => x + dn[d].net, 0) / a.length : 0;
 
-  /* akıllı yorumlar */
-  const ins = [];
-  const bi = wdAvg.indexOf(Math.max(...wdAvg)); if (wd[bi].c >= 2) ins.push(['📅', `En kazançlı günün <b>${['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'][bi]}</b> (ortalama ${m0(wdAvg[bi])} net).`]);
-  if (bw.s > 0 && hrTotal > 0) ins.push(['🕒', `En verimli saatlerin <b>${pad(bw.h)}:00–${pad(bw.h + 3)}:00</b>; gelirinin %${Math.round(bw.s / hrTotal * 100)}'i bu aralıkta geliyor.`]);
-  if (t.inc > 0 && fuel > 0) ins.push(['⛽', `Yakıt, gelirinin <b>%${Math.round(fuel / t.inc * 100)}</b>'ini götürüyor.`]);
-  if (prev.net !== 0 && t.net !== 0) { const ch = (t.net - prev.net) / Math.abs(prev.net) * 100; ins.push([ch >= 0 ? '📈' : '📉', `${n === 1 ? 'Düne' : 'Önceki ' + n + ' güne'} göre net kazancın <b>%${Math.abs(Math.round(ch))} ${ch >= 0 ? 'arttı' : 'azaldı'}</b>.`]); }
-  if (plL.length > 1 && plL[0][0] !== 'Belirtilmemiş') ins.push(['🏢', `En çok kazandıran platform <b>${esc(plL[0][0])}</b> (%${Math.round(plL[0][1].s / t.inc * 100)}).`]);
 
   return `<h1>📊 Raporlar</h1>
-  <div class="seg" style="margin-bottom:12px">${[[1, 'Bugün'], [7, '7 gün'], [0, 'Bu ay'], [90, '90 gün']].map(([k, l]) => `<button data-act="range" data-v="${k}" class="${ui.days === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+  <div class="seg" style="margin-bottom:12px">${[[1, 'Bugün'], [7, '7 gün'], [0, 'Bu ay'], [90, '90 gün'], [-1, 'Özel']].map(([k, l]) => `<button data-act="range" data-v="${k}" class="${ui.days === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+  ${ui.days === -1 ? `<div class="g2" style="margin-bottom:12px"><div><label>Başlangıç</label><input type="date" data-ui="rf" value="${start}" max="${today()}"></div><div><label>Bitiş</label><input type="date" data-ui="rt" value="${end}" max="${today()}"></div></div>` : ''}
   <div class="card"><span class="sm">Toplam net · günlük kazanç</span>
-    <div class="sumline"><span class="num ${t.net < 0 ? 'exp' : ''}">${money(t.net)}</span><span class="sm">${n === 1 ? fdate(end, {day: 'numeric', month: 'long'}) : worked.length + ' gün çalışıldı'}</span></div>
-    ${n > 1 ? `<div style="margin-top:10px">${chart(nets, labels, n <= 7)}</div>` : ''}
+    <div class="sumline"><span class="num ${t.net < 0 ? 'exp' : ''}">${money(t.net)}</span><span class="sm">${n === 1 ? fdate(end, {day: 'numeric', month: 'long'}) : (ui.days === -1 ? fdate(start, {day: 'numeric', month: 'short'}) + ' – ' + fdate(end, {day: 'numeric', month: 'short'}) + ' · ' : '') + worked.length + ' gün çalışıldı'}</span></div>
+    ${n > 1 && n <= 62 ? `<div style="margin-top:10px">${chart(nets, labels, n <= 7)}</div>` : ''}
     ${kv.length ? `<div class="kv">${kv.map(k => `<div><b>${k[0]}</b><small>${k[1]}</small></div>`).join('')}</div>` : ''}</div>
   <div class="stats" style="margin-top:10px">
     <div class="card mini"><small>Toplam gelir</small><div class="num inc">${m0(t.inc)}</div></div>
@@ -176,13 +154,12 @@ function vReport() {
   ${goalsBlock()}
   ${ui.days === 0 && mod('mcomp') ? mcompBlock(t) : ''}
   ${mod('daily') ? `<button class="btn g" style="width:100%;margin-top:10px" data-act="daily">📄 Günlük rapor · ${fdate(ui.date, {day: 'numeric', month: 'short'})}</button>` : ''}
-  ${mod('insight') && ins.length ? `<h2>💡 Yorumlar</h2><div class="card" style="padding:6px 14px">${ins.map(i => `<div class="ins"><span>${i[0]}</span><span>${i[1]}</span></div>`).join('')}</div>` : ''}
   ${mod('weekly') ? weeklyCard() : ''}
-  ${mod('records') ? recCard() : ''}
   ${calBlock()}
+  ${yearBlock()}
+  ${budgetBlock()}
   ${mod('plat') && plL.length ? `<h2>Platformlar</h2><div class="card">${bars(plL.map(([k, v]) => [esc(k), v.s, m0(v.s) + (v.o ? ' · ' + v.o + ' paket' : '')]))}</div>` : ''}
   <h2>Gider dağılımı</h2><div class="card">${exL.length ? bars(exL.map(([c, v]) => [(ICON[c] || '') + ' ' + esc(c), v, m0(v) + ' · %' + Math.round(v / t.exp * 100)]), 'e') : '<div class="empty">Bu dönemde gider yok.</div>'}</div>
-  ${mod('taxprep') ? taxCard() : ''}
 `;
 }
 
@@ -207,7 +184,7 @@ function vTools() {
     <div class="kv" style="margin:0 0 6px"><div><b>${fs.cons ? nf1.format(fs.cons) : '—'}</b><small>Tüketim (L / 100 km)</small></div><div><b>${fs.perKm ? '₺' + nf2.format(fs.perKm) : '—'}</b><small>Km başı yakıt</small></div><div><b>${lastPrice() ? '₺' + nf2.format(lastPrice()) : '—'}</b><small>Son litre fiyatı</small></div></div>
     ${fmo.l ? `<div class="sm" style="margin:0 0 8px">Bu ay: <b>${nf1.format(fmo.l)} L</b> · <b>${m0(fmo.t)}</b></div>` : ''}
     ${fs.n ? '' : `<div class="hint" style="margin:0 0 8px">Tüketim için yakıt eklerken o gün yaptığın km'yi de yaz. Tüketim ve km başı yakıt toplam litre ve toplam km'den hesaplanır.</div>`}
-    ${fl.length ? fl.map(f => `<div class="row" style="cursor:default"><div class="ico">⛽</div><div class="rt"><b>${nf1.format(f.liters)} L · ${m0(f.total)}</b><small>${fdate(f.date, {day: 'numeric', month: 'short'})} · ₺${nf2.format(f.total / f.liters)}/L${f.km ? ' · ' + nf0.format(f.km) + ' km · ' + nf1.format(f.liters / f.km * 100) + ' L/100 km' : ''}</small></div><button class="btn g s" data-act="fdel" data-id="${esc(f.id)}">Sil</button></div>`).join('') : '<div class="empty">Henüz yakıt kaydı yok.</div>'}</div>` : ''}
+    ${fl.length ? fl.map(f => `<div class="row" style="cursor:default"><div class="ico">⛽</div><div class="rt"><b>${nf1.format(f.liters)} L · ${m0(f.total)}</b><small>${fdate(f.date, {day: 'numeric', month: 'short'})} · ₺${nf2.format(f.total / f.liters)}/L${f.km ? ' · ' + nf0.format(f.km) + ' km · ' + nf1.format(f.liters / f.km * 100) + ' L/100 km' : ''}</small></div><button class="btn g s" data-act="fedit" data-id="${esc(f.id)}">Düzenle</button><button class="btn g s" data-act="fdel" data-id="${esc(f.id)}">Sil</button></div>`).join('') : '<div class="empty">Henüz yakıt kaydı yok.</div>'}</div>` : ''}
   ${mod('maint') ? `<h2>🔧 Bakım hatırlatıcı <button data-act="maintnew">＋ Özel ekle</button></h2><div class="card">
     ${S.maint.length ? S.maint.map(m => {
       let st, p;
@@ -225,7 +202,7 @@ function vTools() {
 function calc() {
   const fee = num($('#c-fee').value), km = num($('#c-km').value), min = num($('#c-min').value), el = $('#cres');
   if (!(fee > 0 && km > 0)) { el.innerHTML = '<p class="hint">Ücret ve mesafeyi gir; yakıt ve yıpranma düşülmüş gerçek kazancını göstereyim.</p>'; return; }
-  const cons = consVal(), price = priceVal(), fuel = km * cons / 100 * price, wear = km * ((S.set.kmCost || 0) + amort()), net = fee - fuel - wear;
+  const cons = consVal(), price = priceVal(), fuel = km * cons / 100 * price, wear = km * (S.set.kmCost || 0), net = fee - fuel - wear;
   const ph = min > 0 ? net / (min / 60) : 0, ok = min > 0 ? ph >= S.set.hourly : net / km >= 8;
   el.innerHTML = `<div class="kv"><div><b>${m0(fuel)}</b><small>Yakıt</small></div><div><b>${m0(wear)}</b><small>Yıpranma</small></div><div><b class="${net >= 0 ? 'inc' : 'exp'}">${money(net)}</b><small>Net</small></div></div>
     <div class="kv" style="grid-template-columns:1fr 1fr"><div><b>₺${nf2.format(net / km)}</b><small>km başı net</small></div><div><b>${min > 0 ? m0(ph) : '—'}</b><small>saatlik net</small></div></div>
@@ -244,9 +221,10 @@ function vSettings() {
     ${mod('kdv') ? inp('KDV oranı (%)', 'kdv', S.set.kdv, 'örn. 20') : ''}
     ${mod('tax') ? inp('Vergi / SGK için ayrılacak yüzde (%)', 'tax', S.set.tax, 'örn. 15') : ''}
     ${mod('plat') ? `<div><label>Platformlar (virgülle ayır)</label><input data-bind="plat" value="${esc(S.set.plat)}"></div>` : ''}</div>
-  ${mod('calc') || mod('fuel') || mod('motor') ? `<h2>Araç değerleri</h2><div class="card">${inp('Yakıt tüketimi (L / 100 km)', 'cons', S.set.cons, fs.cons ? 'otomatik: ' + nf1.format(fs.cons) : 'örn. 3,2')}
+  ${mod('calc') || mod('fuel') ? `<h2>Araç değerleri</h2><div class="card">${inp('Yakıt tüketimi (L / 100 km)', 'cons', S.set.cons, fs.cons ? 'otomatik: ' + nf1.format(fs.cons) : 'örn. 3,2')}
     ${inp('Yakıt litre fiyatı (₺)', 'fuelPrice', S.set.fuelPrice, lastPrice() ? 'otomatik: ' + nf2.format(lastPrice()) : 'örn. 45')}
-    ${inp('Yıpranma payı (₺ / km: lastik, bakım, yağ)', 'kmCost', S.set.kmCost)}${inp('Hedef saatlik net (₺)', 'hourly', S.set.hourly)}${mod('motor') ? inp(vl + ' alış fiyatı (₺)', 'motorPrice', S.set.motorPrice) + inp('Tahmini satış değeri (₺)', 'motorResale', S.set.motorResale) + inp('Tahmini toplam ömür (km)', 'motorLife', S.set.motorLife, 'örn. 120000') : ''}</div>` : ''}
+    ${inp('Yıpranma payı (₺ / km: lastik, bakım, yağ)', 'kmCost', S.set.kmCost)}${inp('Hedef saatlik net (₺)', 'hourly', S.set.hourly)}</div>` : ''}
+  ${mod('budget') ? `<h2>Aylık gider bütçesi</h2><div class="card"><p class="hint" style="margin-top:0">Kategori başına ayda en fazla harcamak istediğin tutar. Boş bırakırsan o kategori izlenmez.</p>${Object.keys(EXP).map(c => `<div class="g2" style="margin-bottom:8px;align-items:center"><span>${EXP[c]} ${esc(c)}</span><input type="number" inputmode="decimal" data-bind="bud:${esc(c)}" value="${S.budget[c] || ''}" placeholder="₺ / ay"></div>`).join('')}</div>` : ''}
   ${mod('payday') ? `<h2>Hakediş günleri</h2><div class="card">${plats().map(p => `<div class="g2" style="margin-bottom:8px;align-items:center"><span>${esc(p)}</span><select data-pd="${esc(p)}"><option value="">—</option>${WD.map((w, i) => `<option value="${i}" ${(S.set.payday || {})[p] === String(i) ? 'selected' : ''}>${w}</option>`).join('')}</select></div>`).join('')}<p class="hint">Platformun parayı hangi gün yatırdığını seç; Geçmiş sekmesinde takvim görünür.</p></div>` : ''}
   <h2>Görünüm ve güvenlik</h2>
   <div class="card"><label>Tema</label><div class="seg" style="margin-bottom:14px">${[['auto', 'Otomatik'], ['light', 'Açık'], ['dark', 'Koyu']].map(([k, l]) => `<button data-act="theme" data-v="${k}" class="${(S.set.theme || 'auto') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -298,4 +276,30 @@ function calBlock() {
     <div class="daynav" style="margin:0 0 10px"><button class="ar" data-act="calm" data-v="-1">‹</button><div class="t"><b>${title}</b><small>Ciro ${m0(tot.inc)} · Kazanç ${m0(tot.net)}</small></div><button class="ar" data-act="calm" data-v="1" ${ym >= td.slice(0, 7) ? 'disabled style="opacity:.3"' : ''}>›</button></div>
     <div class="cal">${WD.map(w => `<small>${w}</small>`).join('')}${cells}</div>
     <div class="sm" style="margin-top:10px">Her günde üstteki rakam <b>ciro</b> (gelir), alttaki <b>kazanç</b> (gelir − gider). Güne dokununca o günün raporu açılır.${mod('off') ? ' <b style="color:var(--warn)">İzin</b> yazan günler izinli günlerin.' : ''}</div></div>`;
+}
+
+/* Raporlar: yıllık ve aylık özet tablosu */
+function yearBlock() {
+  const y = ui.yr, td = today(), rows = [];
+  let T = {inc: 0, exp: 0, net: 0, orders: 0};
+  for (let m = 1; m <= 12; m++) {
+    const ym = y + '-' + pad(m), t = sum(inRange(ym + '-01', ym + '-31')), fut = ym > td.slice(0, 7), has = t.inc || t.exp;
+    T.inc += t.inc; T.exp += t.exp; T.net += t.net; T.orders += t.orders;
+    rows.push(`<tr class="${ym === td.slice(0, 7) ? 'cur' : ''}"><td>${fdate(ym + '-01', {month: 'short'})}</td>${has ? `<td>${kf(t.inc)}</td><td>${kf(t.exp)}</td><td class="${t.net < 0 ? 'exp' : 'inc'}">${kf(t.net)}</td><td>${t.orders || '—'}</td>` : `<td colspan="4" class="z">${fut ? '' : '—'}</td>`}</tr>`);
+  }
+  return `<h2>📆 Yıllık ve aylık özet</h2><div class="card">
+    <div class="daynav" style="margin:0 0 10px"><button class="ar" data-act="yrm" data-v="-1">‹</button><div class="t"><b>${y}</b><small>Ciro ${m0(T.inc)} · Kazanç ${m0(T.net)}</small></div><button class="ar" data-act="yrm" data-v="1"${y >= td.slice(0, 4) ? ' disabled' : ''}>›</button></div>
+    <table class="tbl"><thead><tr><th>Ay</th><th>Ciro</th><th>Gider</th><th>Net</th><th>Paket</th></tr></thead><tbody>${rows.join('')}</tbody>
+    <tfoot><tr><td>Yıl</td><td>${kf(T.inc)}</td><td>${kf(T.exp)}</td><td class="${T.net < 0 ? 'exp' : 'inc'}">${kf(T.net)}</td><td>${T.orders || '—'}</td></tr></tfoot></table></div>`;
+}
+/* Raporlar: bu ayın gider bütçesi */
+function budgetBlock() {
+  if (!mod('budget')) return '';
+  const td = today(), ym = td.slice(0, 7), ex = {}; inRange(ym + '-01', ym + '-31').filter(e => e.type === 'expense').forEach(e => ex[e.cat] = (ex[e.cat] || 0) + e.amount);
+  const cs = Object.keys(S.budget).filter(c => S.budget[c] > 0);
+  if (!cs.length) return `<h2>💳 Gider bütçesi</h2><div class="card"><div class="empty">Bütçe girilmemiş.<br><span class="sm">Daha fazla › Ayarlar › Aylık gider bütçesi bölümünden kategori limiti yaz.</span></div></div>`;
+  const lim = cs.reduce((a, c) => a + S.budget[c], 0), spent = cs.reduce((a, c) => a + (ex[c] || 0), 0);
+  return `<h2>💳 Gider bütçesi <span class="sm">${fdate(td, {month: 'long'})}</span></h2><div class="card">
+    <div class="note" style="padding:0 0 6px"><span>Toplam</span><b class="${spent > lim ? 'exp' : ''}">${m0(spent)} / ${m0(lim)}</b></div>
+    ${cs.map(c => { const v = ex[c] || 0, L = S.budget[c], p = Math.min(100, v / L * 100); return `<div class="cat ${v > L ? 'e' : p > 80 ? 'w' : ''}"><div class="h"><span>${ICON[c] || ''} ${esc(c)}</span><span>${m0(v)} / ${m0(L)}${v > L ? ' · ' + m0(v - L) + ' aştı' : ' · ' + m0(L - v) + ' kaldı'}</span></div><div class="b"><i style="width:${p}%"></i></div></div>`; }).join('')}</div>`;
 }

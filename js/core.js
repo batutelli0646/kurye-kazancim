@@ -37,21 +37,15 @@ const MODS = [
   ['maint','🔧 Bakım hatırlatıcı','Km veya tarihe göre uyarı'],
   ['calc','🧮 Sipariş hesaplayıcı','Bu paket kârlı mı?'],
   ['goalm','🎯 Aylık hedef','Ay boyunca ilerleme çubuğu'],
-  ['insight','💡 Akıllı yorumlar','Raporda otomatik çıkarımlar'],
   ['payday','📆 Hakediş takvimi','Platform ödeme günleri, beklenen para'],
   ['forecast','🔮 Ay sonu tahmini','Gidişata göre tahmin, günlük gereken'],
-  ['shift','⏱️ Vardiya sayacı','Mesaiyi başlat/bitir, saat otomatik'],
   ['cash','💵 Nakit / kart','Elden alınan parayı ayır'],
-  ['motor','🏍️ Motor amortismanı','Km başı gerçek motor maliyeti'],
   ['fines','🚨 Ceza ve kaza','Ceza, hasar, sigorta dosyaları'],
-  ['records','🏆 Rekorlar','En iyi gün, hedef serisi'],
-  ['taxprep','📑 Vergi hazırlığı','Çeyreklik gelir/gider özeti'],
+  ['budget','💳 Gider bütçesi','Kategori başına aylık limit, harcama durumu'],
   ['mcomp','📊 Geçen ay karşılaştırması','Net, gelir, gider farkı'],
-  ['break','☕ Mola sayacı','Saatlik net moladan arındırılır'],
-  ['reconc','🧾 Hakediş karşılaştırma','Platformun yatırdığı ile kendi kaydın'],
   ['weekly','📅 Haftalık hedef ve özet','Haftalık ilerleme, özet ve kopyalama'],
   ['off','🏖️ İzin / tatil günü','İzin günleri tahmin ve serileri bozmaz'],
-  ['multi','🚗 Çoklu araç','Araç başına km, yakıt, bakım, amortisman'],
+  ['multi','🚗 Çoklu araç','Araç başına km, yakıt, bakım'],
   ['undo','↩️ Silmeyi geri al','Silinen kaydı birkaç saniye içinde geri getir'],
   ['daily','📄 Günlük rapor','Günün ayrıntılı raporu, kopyalanabilir'],
   ['cari','🏢 Cari hesaplar','Firmaların sana borcu ve tahsilatlar (Banabi Kurye vb.)']
@@ -61,7 +55,7 @@ const MODS = [
    2. DURUM VE KAYIT
    ========================================================= */
 const KEY = 'kurye-v1';
-const DEF = () => ({entries: [], days: {}, goal: 2000, at: 0, odo: 0, fuel: [], maint: [], fixed: [], fines: [], shift: null, brk: null, recs: [], vehicles: [], vid: '', cfirms: [], ctx: [], cinit: false,
+const DEF = () => ({entries: [], days: {}, goal: 2000, at: 0, odo: 0, fuel: [], maint: [], fixed: [], fines: [], tahs: [], budget: {}, vehicles: [], vid: '', cfirms: [], ctx: [], cinit: false,
   set: {monthGoal: 0, tax: 0, kdv: 20, plat: 'Trendyol Go, Yemeksepeti, Getir, Migros Hemen, Banabi', cons: 0, fuelPrice: 0, kmCost: 0.6, hourly: 150, theme: 'auto', weekGoal: 0, weekOff: '', pin: '', payday: {}, motorPrice: 0, motorResale: 0, motorLife: 0, mods: {}}});
 function merge(o) {
   const d = DEF(); o = o || {};
@@ -75,7 +69,7 @@ function merge(o) {
   return r;
 }
 let S = DEF();
-let ui = {tab: 'today', more: 'tools', date: today(), month: today().slice(0, 7), days: 7, sheet: null, form: null, wipe: false, backup: '', q: '', f: 'all'};
+let ui = {tab: 'today', more: 'tools', yr: today().slice(0, 4), rf: today().slice(0, 7) + '-01', rt: today(), tf: today().slice(0, 7) + '-01', tt: today(), date: today(), month: today().slice(0, 7), days: 7, sheet: null, form: null, wipe: false, backup: '', q: '', f: 'all'};
 try { const r = localStorage.getItem(KEY); if (r) S = merge(JSON.parse(r)); } catch (e) {}
 const mod = k => S.set.mods[k] !== false;
 const kdvOf = L => !mod('kdv') || !(S.set.kdv > 0) ? 0 : L.filter(e => e.type === 'income' && e.kdv).reduce((a, e) => a + e.amount * S.set.kdv / (100 + S.set.kdv), 0);
@@ -126,8 +120,7 @@ const rate = (net, base) => base > 0 ? m0(net / base) : '—';
 const plist = () => plats();
 const fixedTotal = () => S.fixed.reduce((a, x) => a + x.amount, 0);
 const isOff = d => mod('off') && !S.entries.some(e => e.date === d && e.type === 'income') && (!!dayInfo(d).off || (String(S.set.weekOff ?? '') !== '' && wdi(d) === +S.set.weekOff));
-const workH = d => Math.max(0, (+dayInfo(d).hours || 0) - (mod('break') ? (dayInfo(d).brk || 0) / 60 : 0));
-const amort = () => mod('motor') && S.set.motorLife > 0 ? Math.max(0, S.set.motorPrice - S.set.motorResale) / S.set.motorLife : 0;
+const workH = d => Math.max(0, +dayInfo(d).hours || 0);
 const odo = () => S.odo || 0;
 const fuelSorted = () => S.fuel.map((f, i) => [f, i]).sort((a, b) => a[0].date.localeCompare(b[0].date) || a[1] - b[1]).map(x => x[0]);
 /* Yakıt günlüğü: her kayıtta litre, tutar ve o dolum için yapılan km. Tüketim = toplam litre / toplam km. */
