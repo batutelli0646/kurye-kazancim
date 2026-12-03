@@ -3,7 +3,7 @@
    ========================================================= */
 function entryRow(e, showDate) {
   const route = e.from || e.to ? (e.from || '?') + ' → ' + (e.to || '?') : '';
-  const sub = [showDate ? fdate(e.date, {day: 'numeric', month: 'short'}) : (e.time || ''), e.platform, route, e.orders > 1 ? e.orders + ' paket' : '', e.cash ? '💵 nakit' : '', e.note].filter(Boolean).join(' · ');
+  const sub = [showDate ? fdate(e.date, {day: 'numeric', month: 'short'}) : (e.time || ''), e.platform, route, e.type === 'income' && e.orders > 0 ? e.orders + ' paket' : '', e.cash ? '💵 nakit' : '', e.note].filter(Boolean).join(' · ');
   const pend = mod('paid') && e.type === 'income' && e.paid === false;
   return `<div class="row" data-act="edit" data-id="${esc(e.id)}"><div class="ico">${ICON[e.cat] || '•'}</div>
     <div class="rt"><b>${esc(e.cat)}${pend ? '<span class="pend">⏳ bekliyor</span>' : ''}</b><small>${esc(sub) || '&nbsp;'}</small></div>
@@ -50,6 +50,8 @@ function vToday() {
   const taxAmt = mod('tax') && S.set.tax > 0 ? Math.max(0, real) * S.set.tax / 100 : 0;
   const notes = [];
   if (fxd > 0) notes.push(['Sabit gider payı (aylık/30)', '−' + m0(fxd).replace('−', '')], ['Gerçek net', money(real)]);
+  const kdvD = kdvOf(list);
+  if (kdvD > 0) notes.push(['🧾 İçindeki KDV (%' + S.set.kdv + ')', m0(kdvD)], ['KDV hariç gelir', m0(t.inc - kdvD)]);
   if (taxAmt > 0) notes.push(['Vergi / SGK için ayır (%' + S.set.tax + ')', m0(taxAmt)], ['Cebinde kalan', m0(real - taxAmt)]);
   if (mod('paid') && t.pend > 0) notes.push(['⏳ Hesaba geçmeyen', m0(t.pend)]);
   const cashD = mod('cash') ? list.filter(e => e.cash).reduce((a, e) => a + e.amount, 0) : 0;
@@ -150,6 +152,8 @@ function vReport() {
   const am = amort() * km, cashSum = mod('cash') ? list.filter(e => e.type === 'income' && e.cash).reduce((a, e) => a + e.amount, 0) : 0, kv = [];
   if (fx > 0) kv.push([m0(real), 'Gerçek net (sabit gider düşülmüş)']);
   if (am > 0) kv.push([m0(am), 'Motor amortismanı (bilgi)']);
+  const kdvR = kdvOf(list);
+  if (kdvR > 0) kv.push([m0(kdvR), 'İçindeki KDV (%' + S.set.kdv + ')'], [m0(t.inc - kdvR), 'KDV hariç gelir']);
   if (tax > 0) kv.push([m0(tax), 'Vergi / SGK payı'], [m0(real - tax), 'Cebinde kalan']);
   if (cashSum > 0) kv.push([m0(cashSum), 'Elden nakit']);
 
@@ -211,8 +215,6 @@ function vReport() {
   ${mod('time') ? `<h2>Saat dağılımı <span class="sm">son 90 gün gelir</span></h2><div class="card">${hrTotal ? chart(hr.slice(6), hr.slice(6).map((_, i) => (i + 6) % 3 === 0 ? i + 6 : ''), false) : '<div class="empty">Kayıtlar saatle tutulduğunda burada görünür.</div>'}</div>` : ''}
   ${mod('plat') && plL.length ? `<h2>Platformlar</h2><div class="card">${bars(plL.map(([k, v]) => [esc(k), v.s, m0(v.s) + (v.o ? ' · ' + v.o + ' paket' : '')]))}</div>` : ''}
   <h2>Gider dağılımı</h2><div class="card">${exL.length ? bars(exL.map(([c, v]) => [(ICON[c] || '') + ' ' + esc(c), v, m0(v) + ' · %' + Math.round(v / t.exp * 100)]), 'e') : '<div class="empty">Bu dönemde gider yok.</div>'}</div>
-  ${mod('zones') ? `<h2>En çok kazandıran çıkış bölgeleri</h2><div class="card">${znL.length ? bars(znL.map(([z, o]) => ['📍 ' + esc(z), o.s, m0(o.s) + ' · ' + o.c + ' paket'])) : '<div class="empty">Gelir eklerken “Nereden” alanını doldurursan burada görünür.</div>'}
-    ${rtL.length ? `<div class="sm" style="margin:14px 0 4px">En sık güzergâhlar</div>${bars(rtL.map(([r, o]) => [esc(r), o.c, o.c + ' paket · ' + m0(o.s)]), 'w')}` : ''}</div>` : ''}
   ${mod('taxprep') ? taxCard() : ''}
   ${mod('tags') && tagRows.length ? `<h2>Hava ve gün etkisi</h2><div class="card">${bars(tagRows.map(r => [r[0], Math.max(r[1], 0), r[2]]), 'w')}</div>` : ''}`;
 }
@@ -271,6 +273,7 @@ function vSettings() {
   <div class="card">${inp('Günlük net kazanç hedefi (₺)', 'goal', S.goal)}${mod('goalm') ? inp('Aylık net kazanç hedefi (₺)', 'monthGoal', S.set.monthGoal) : ''}
     ${mod('weekly') ? inp('Haftalık net kazanç hedefi (₺)', 'weekGoal', S.set.weekGoal) : ''}
     ${mod('off') ? `<div style="margin-bottom:12px"><label>Haftalık izin günün</label><select data-bind="weekOff"><option value="">Yok</option>${WD.map((w, i) => `<option value="${i}" ${String(S.set.weekOff) === String(i) ? 'selected' : ''}>${w}</option>`).join('')}</select></div>` : ''}
+    ${mod('kdv') ? inp('KDV oranı (%)', 'kdv', S.set.kdv, 'örn. 20') : ''}
     ${mod('tax') ? inp('Vergi / SGK için ayrılacak yüzde (%)', 'tax', S.set.tax, 'örn. 15') : ''}
     ${mod('plat') ? `<div><label>Platformlar (virgülle ayır)</label><input data-bind="plat" value="${esc(S.set.plat)}"></div>` : ''}</div>
   ${mod('calc') || mod('fuel') || mod('motor') ? `<h2>Araç değerleri</h2><div class="card">${inp('Yakıt tüketimi (L / 100 km)', 'cons', S.set.cons, fs.cons ? 'otomatik: ' + nf1.format(fs.cons) : 'örn. 3,2')}

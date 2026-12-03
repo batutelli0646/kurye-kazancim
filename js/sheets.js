@@ -11,10 +11,10 @@ function openSheet(type, e) {
     <div class="f"><input id="f-amt" class="amtin" inputmode="decimal" placeholder="₺ 0" value="${v.amount || ''}"></div>
     <div class="f"><label>Kategori</label><div class="chips inc-only" data-k="catI">${chips(INC, sh.catI)}</div><div class="chips exp-only" data-k="catE">${chips(EXP, sh.catE)}</div></div>
     ${mod('plat') ? `<div class="f inc-only"><label>Platform</label><select id="f-plat"><option value="">— seç —</option>${pl.map(p => `<option ${p === v.platform ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>` : ''}
-    ${mod('zones') ? `<div class="f inc-only"><div class="g2"><div><label>Nereden</label><input id="f-from" list="ilce" placeholder="İlçe" value="${esc(v.from)}"></div><div><label>Nereye</label><input id="f-to" list="ilce" placeholder="İlçe" value="${esc(v.to)}"></div></div></div>` : ''}
     <div class="f inc-only"><label>Paket sayısı</label><input id="f-ord" type="number" inputmode="numeric" value="${e ? v.orders || '' : 1}"></div>
     <div class="f"><label>Not (isteğe bağlı)</label><input id="f-note" placeholder="örn. Zincir restoran, gece mesaisi" value="${esc(v.note)}"></div>
     <div class="f g2"><div><label>Tarih</label><input id="f-date" type="date" value="${v.date || ui.date}"></div><div><label>Saat</label><input id="f-time" type="time" value="${e ? v.time || '' : nowTime()}"></div></div>
+    ${mod('kdv') && S.set.kdv > 0 ? `<div class="f inc-only"><label class="chk"><input type="checkbox" id="f-kdv" ${e ? (v.kdv ? 'checked' : '') : (v.cat === 'Bahşiş' ? '' : 'checked')}> 🧾 Tutar KDV dahil (%${S.set.kdv})</label></div>` : ''}
     ${mod('cash') ? `<div class="f inc-only"><label class="chk"><input type="checkbox" id="f-cash" ${v.cash ? 'checked' : ''}> 💵 Elden nakit aldım</label></div>` : ''}
     ${mod('paid') ? `<div class="f inc-only"><label class="chk"><input type="checkbox" id="f-paid" ${v.paid === false ? '' : 'checked'}> Ödemesi hesaba geçti</label></div>` : ''}
     <div class="actions">${e ? '<button class="btn g" style="color:var(--exp);flex:.6" data-act="del">Sil</button>' : ''}<button class="btn p" data-act="save">${e ? 'Güncelle' : 'Kaydet'}</button></div></div>`;
@@ -28,8 +28,8 @@ function saveEntry() {
   if (!(amt > 0)) return toast('Önce tutarı gir');
   const old = S.entries.find(x => x.id === sh.id) || {};
   const e = {...old, id: sh.id || uid(), date: val('f-date') || today(), time: val('f-time'), type: sh.type, cat: sh.type === 'income' ? sh.catI : sh.catE, amount: amt, note: val('f-note')};
-  if (sh.type === 'income') { e.orders = parseInt(val('f-ord')) || 0; e.from = val('f-from'); e.to = val('f-to'); e.platform = val('f-plat'); e.paid = $('#f-paid') ? $('#f-paid').checked : true; e.cash = !!($('#f-cash') && $('#f-cash').checked); if (e.cash) e.paid = true; }
-  else { delete e.orders; delete e.from; delete e.to; delete e.platform; delete e.paid; delete e.cash; }
+  if (sh.type === 'income') { e.orders = parseInt(val('f-ord')) || 0; e.kdv = !!($('#f-kdv') && $('#f-kdv').checked); e.platform = val('f-plat'); e.paid = $('#f-paid') ? $('#f-paid').checked : true; e.cash = !!($('#f-cash') && $('#f-cash').checked); if (e.cash) e.paid = true; }
+  else { delete e.orders; delete e.from; delete e.to; delete e.kdv; delete e.platform; delete e.paid; delete e.cash; }
   const i = S.entries.findIndex(x => x.id === e.id);
   if (i >= 0) S.entries[i] = e; else S.entries.push(e);
   ui.date = e.date; ui.tab = 'today';
